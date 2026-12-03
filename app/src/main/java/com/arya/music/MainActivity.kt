@@ -703,18 +703,11 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f),
                     animationSpec = androidx.compose.animation.core.tween(320)
                 ),
+                // The swipe gesture already moves the player down. A second
+                // slide/scale exit here made the page appear to close twice.
+                // Fade only; the gesture owns the downward movement.
                 exit = androidx.compose.animation.fadeOut(
-                    animationSpec = androidx.compose.animation.core.tween(220)
-                ) + androidx.compose.animation.slideOutVertically(
-                    targetOffsetY = { fullHeight -> fullHeight },
-                    animationSpec = androidx.compose.animation.core.tween(
-                        durationMillis = 260,
-                        easing = androidx.compose.animation.core.FastOutSlowInEasing
-                    )
-                ) + androidx.compose.animation.scaleOut(
-                    targetScale = 0.82f,
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f),
-                    animationSpec = androidx.compose.animation.core.tween(260)
+                    animationSpec = androidx.compose.animation.core.tween(180)
                 ),
                 modifier = Modifier.fillMaxSize()
             ) {
