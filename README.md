@@ -16,6 +16,6 @@ Offline-first Android local music player built with Kotlin, Jetpack Compose and 
 - Dark Compose UI.
 
 ## Current limitations
-This is a first development foundation, not a finished Spotify replacement. Background playback service, MediaSession, notification/lock-screen controls, full Now Playing screen, album artwork, robust playlist management, audio focus, shuffle/repeat, gapless playback, equalizer, sleep timer, backup/restore and automated tests remain to be implemented.
+This is an active development build, not a finished Spotify replacement. Remaining work includes deeper playlist editing (reordering tracks and removing individual tracks from a playlist), a full album/artist detail experience, equalizer, sleep timer, backup/restore, accessibility polish, automated tests and performance verification.
 
-The source has not yet been built or tested on a physical Android device. Build and device verification are required before treating these features as complete.
+The latest source changes have been committed to the development branch but have not yet been Gradle-built or verified on a physical Android device.
