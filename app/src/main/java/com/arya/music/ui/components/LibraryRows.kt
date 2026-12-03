@@ -82,7 +82,7 @@ fun QueueTrackRow(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val dragThreshold = with(density) { 58.dp.toPx() }
+    val dragThreshold = with(density) { 32.dp.toPx() }
     val horizontalRemoveThreshold = with(density) { 72.dp.toPx() }
     val latestOnMove by rememberUpdatedState(onMove)
     val latestOnRemove by rememberUpdatedState(onRemove)
@@ -105,6 +105,9 @@ fun QueueTrackRow(
                     onDrag = { change, amount ->
                         change.consume()
                         verticalOffset += amount.y
+                        // Keep the drag offset continuous while allowing a row to cross
+                        // several neighbours during one long-press gesture. The leftover
+                        // distance is retained so fast finger movement is not discarded.
                         if (verticalOffset >= dragThreshold) {
                             latestOnMove(1)
                             verticalOffset -= dragThreshold
