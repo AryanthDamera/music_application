@@ -1,5 +1,6 @@
 package com.arya.music
 
+import com.arya.music.data.LibraryPreferences
 import com.arya.music.data.Track
 import com.arya.music.data.scanAudio
 import com.arya.music.data.libraryGroupKey
@@ -148,6 +149,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     val snackbarHostState = remember { SnackbarHostState() }
     val screenScope = rememberCoroutineScope()
     var snackbarJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val libraryPreferences = remember(context) { LibraryPreferences(context) }
     val tracks = remember { mutableStateListOf<Track>() }
     val queue = remember { mutableStateListOf<Track>() }
     val queueKeys = remember { mutableStateListOf<Long>() }
@@ -179,22 +181,13 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         if (hasPermission) {
             tracks.clear()
             tracks.addAll(scanAudio(context))
-            val prefs = context.getSharedPreferences("arya_music", Context.MODE_PRIVATE)
             favorites.clear()
-            favorites.addAll((prefs.getString("favorites", "") ?: "").split(",").mapNotNull(String::toLongOrNull))
+            favorites.addAll(libraryPreferences.loadFavorites())
             playlists.clear()
-            val saved = JSONArray(prefs.getString("playlists", "[]") ?: "[]")
-            for (i in 0 until saved.length()) {
-                val item = saved.getJSONObject(i)
-                val ids = mutableListOf<Long>()
-                val array = item.optJSONArray("ids") ?: JSONArray()
-                for (j in 0 until array.length()) ids.add(array.optLong(j))
-                playlists.add(item.optString("name") to ids)
-            }
+            playlists.addAll(libraryPreferences.loadPlaylists())
 
             // Restore the last saved queue. On a fresh install this list is empty.
-            val savedQueueIds = (prefs.getString("queue_ids", "") ?: "")
-                .split(",").mapNotNull(String::toLongOrNull)
+            val savedQueueIds = libraryPreferences.loadQueueIds()
             val trackById = tracks.associateBy { it.id }
             val restoredQueue = if (player.mediaItemCount > 0) {
                 (0 until player.mediaItemCount).mapNotNull { index ->
@@ -214,8 +207,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             restoredQueue.forEach { queueKeys.add(nextQueueKey++) }
 
             if (player.mediaItemCount == 0 && restoredQueue.isNotEmpty()) {
-                val restoreIndex = prefs.getInt("queue_index", 0).coerceIn(0, restoredQueue.lastIndex)
-                val restorePosition = prefs.getLong("queue_position", 0L).coerceAtLeast(0L)
+                val restoreIndex = libraryPreferences.loadQueueIndex().coerceIn(0, restoredQueue.lastIndex)
+                val restorePosition = libraryPreferences.loadQueuePosition().coerceAtLeast(0L)
                 player.setMediaItems(restoredQueue.map(::mediaItemFor), restoreIndex, restorePosition)
                 player.prepare()
             }
@@ -230,10 +223,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             override fun onRepeatModeChanged(newRepeatMode: Int) { repeatMode = newRepeatMode }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 currentTrack = queue.getOrNull(player.currentMediaItemIndex)
-                context.getSharedPreferences("arya_music", Context.MODE_PRIVATE).edit()
-                    .putInt("queue_index", player.currentMediaItemIndex.coerceAtLeast(0))
-                    .putLong("queue_position", player.currentPosition.coerceAtLeast(0L))
-                    .apply()
+                libraryPreferences.saveQueuePosition(player.currentMediaItemIndex, player.currentPosition)
             }
             override fun onPlaybackStateChanged(playbackState: Int) { duration = player.duration.coerceAtLeast(0L) }
         }
@@ -250,25 +240,15 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     }
 
     fun saveFavorites() {
-        context.getSharedPreferences("arya_music", Context.MODE_PRIVATE).edit()
-            .putString("favorites", favorites.joinToString(",")).apply()
+        libraryPreferences.saveFavorites(favorites)
     }
 
     fun savePlaylists() {
-        val data = JSONArray()
-        playlists.forEach { (name, ids) ->
-            data.put(JSONObject().put("name", name).put("ids", JSONArray(ids)))
-        }
-        context.getSharedPreferences("arya_music", Context.MODE_PRIVATE).edit()
-            .putString("playlists", data.toString()).apply()
+        libraryPreferences.savePlaylists(playlists)
     }
 
     fun saveQueue() {
-        context.getSharedPreferences("arya_music", Context.MODE_PRIVATE).edit()
-            .putString("queue_ids", queue.joinToString(",") { it.id.toString() })
-            .putInt("queue_index", player.currentMediaItemIndex.coerceAtLeast(0))
-            .putLong("queue_position", player.currentPosition.coerceAtLeast(0L))
-            .apply()
+        libraryPreferences.saveQueue(queue.map { it.id }, player.currentMediaItemIndex, player.currentPosition)
     }
 
     fun playTrack(track: Track, source: List<Track> = listOf(track)) {
