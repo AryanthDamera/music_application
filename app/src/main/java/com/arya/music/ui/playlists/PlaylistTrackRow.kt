@@ -1,5 +1,7 @@
 package com.arya.music.ui.playlists
 
+@Composable
+
 import android.Manifest
 import android.content.ComponentName
 import android.content.ContentUris
@@ -136,5 +138,3 @@ fun PlaylistTrackRow(
     }
     HorizontalDivider(color = Panel)
 }
-
-@Composable
