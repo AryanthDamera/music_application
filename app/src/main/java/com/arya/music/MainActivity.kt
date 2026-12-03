@@ -730,6 +730,7 @@ private fun QueueTrackRow(
             }
             .pointerInput(itemKey) {
                 detectHorizontalDragGestures(
+                    onDragStart = { horizontalOffset = 0f },
                     onHorizontalDrag = { change, amount ->
                         change.consume()
                         horizontalOffset += amount
