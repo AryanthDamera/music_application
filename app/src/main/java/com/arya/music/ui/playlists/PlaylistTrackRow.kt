@@ -1,7 +1,5 @@
 package com.arya.music.ui.playlists
 
-@Composable
-
 import android.Manifest
 import android.content.ComponentName
 import android.content.ContentUris
@@ -74,6 +72,7 @@ import com.arya.music.ui.components.AlbumArtwork
 import com.arya.music.ui.components.SmoothSeekBar
 import com.arya.music.ui.components.QueueTrackRow
 
+@Composable
 fun PlaylistTrackRow(
     track: Track,
     isCurrent: Boolean,
