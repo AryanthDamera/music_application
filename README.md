@@ -9,7 +9,9 @@ Offline-first Android local music player built with Kotlin, Jetpack Compose and 
 - Browse albums with artwork and browse artist collections.
 - Manage playlists: create, rename, delete, open playlist details, remove individual tracks, and long-press/drag to reorder tracks.
 - Open dedicated album and artist detail pages, play the full collection, and queue or favorite individual tracks.
-- Manage the playback queue: long-press and drag tracks vertically to reorder, swipe left to remove, tap to play, and clear the queue.
+- Manage the playback queue: long-press and drag tracks with live movement and animated reordering, swipe left with animated dismissal, tap to play, and clear the queue.
+- Toggle shuffle directly from the queue panel; shuffle state is shared with the Now Playing screen.
+- Persist the queue locally and restore its tracks after reopening the app; a fresh install starts with an empty queue.
 - Swipe right on a library track to append it to the end of the queue.
 - Previous, play/pause, next and seek controls.
 - Upcoming queue display with drag-to-reorder and swipe-left removal.
