@@ -36,6 +36,7 @@ import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -183,6 +184,31 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     var selectedPlaylist by remember { mutableStateOf<String?>(null) }
     var selectedAlbum by remember { mutableStateOf<Track?>(null) }
     var selectedArtistName by remember { mutableStateOf<String?>(null) }
+
+    // Handle Android/system back navigation for nested library pages before
+    // allowing the Activity to finish. The full-screen player has highest priority.
+    BackHandler(
+        enabled = showNowPlaying || tab in setOf("Artist detail", "Album detail", "Playlist detail")
+    ) {
+        when {
+            showNowPlaying -> {
+                showNowPlaying = false
+                showQueue = false
+            }
+            tab == "Artist detail" -> {
+                selectedArtistName = null
+                tab = "Artists"
+            }
+            tab == "Album detail" -> {
+                selectedAlbum = null
+                tab = "Albums"
+            }
+            tab == "Playlist detail" -> {
+                selectedPlaylist = null
+                tab = "Playlists"
+            }
+        }
+    }
 
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
