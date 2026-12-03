@@ -699,7 +699,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         easing = androidx.compose.animation.core.FastOutSlowInEasing
                     )
                 ) + androidx.compose.animation.scaleIn(
-                    initialScale = 0.96f,
+                    initialScale = 0.88f,
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f),
                     animationSpec = androidx.compose.animation.core.tween(320)
                 ),
                 exit = androidx.compose.animation.fadeOut(
@@ -711,7 +712,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         easing = androidx.compose.animation.core.FastOutSlowInEasing
                     )
                 ) + androidx.compose.animation.scaleOut(
-                    targetScale = 0.96f,
+                    targetScale = 0.82f,
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f),
                     animationSpec = androidx.compose.animation.core.tween(260)
                 ),
                 modifier = Modifier.fillMaxSize()
