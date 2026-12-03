@@ -727,6 +727,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                             if (destination != null) moveQueueItem(liveIndex, destination)
                         }
                     },
+                    sourceTitle = selectedPlaylist ?: "Your library",
                     onClearQueue = {
                         val currentIndex = player.currentMediaItemIndex
                         if (currentIndex in queue.indices) {
