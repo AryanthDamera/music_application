@@ -877,31 +877,50 @@ private fun TrackRow(
     val latestOnPlaylist by rememberUpdatedState(onPlaylist)
     var dragDistance by remember(track.id) { mutableFloatStateOf(0f) }
     var horizontalOffset by remember(track.id) { mutableFloatStateOf(0f) }
+
     Column {
         Row(
             Modifier.fillMaxWidth()
                 .graphicsLayer { translationX = horizontalOffset }
                 .pointerInput(track.id) {
                     detectHorizontalDragGestures(
-                        onDragStart = { dragDistance = 0f; horizontalOffset = 0f },
-                        onHorizontalDrag = { change, delta -> change.consume(); dragDistance += delta; horizontalOffset = dragDistance },
+                        onDragStart = {
+                            dragDistance = 0f
+                            horizontalOffset = 0f
+                        },
+                        onHorizontalDrag = { change, delta ->
+                            change.consume()
+                            dragDistance += delta
+                            horizontalOffset = dragDistance
+                        },
                         onDragEnd = {
                             val distance = dragDistance
+                            dragDistance = 0f
                             if (distance > swipeThreshold || distance < -swipeThreshold) {
-                                scope.launch {
-                                    val target = if (distance > 0) size.width.toFloat() else -size.width.toFloat()
-                                    Animatable(horizontalOffset).animateTo(target, spring(dampingRatio = 0.82f, stiffness = 500f)) { horizontalOffset = value }
-                                    if (distance > 0) latestOnQueue() else latestOnPlaylist()
-                                    horizontalOffset = 0f
-                                    dragDistance = 0f
-                                }
-                            } else {
-                                scope.launch { Animatable(horizontalOffset).animateTo(0f, spring()) { horizontalOffset = value }; dragDistance = 0f }
+                                // A swipe is an action gesture, not a dismiss gesture:
+                                // perform the action and return the row to its original position.
+                                if (distance > 0f) latestOnQueue() else latestOnPlaylist()
+                            }
+                            scope.launch {
+                                Animatable(horizontalOffset).animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)
+                                ) { horizontalOffset = value }
                             }
                         },
-                        onDragCancel = { scope.launch { Animatable(horizontalOffset).animateTo(0f, spring()) { horizontalOffset = value }; dragDistance = 0f } }
+                        onDragCancel = {
+                            dragDistance = 0f
+                            scope.launch {
+                                Animatable(horizontalOffset).animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)
+                                ) { horizontalOffset = value }
+                            }
+                        }
                     )
-                }.clickable(onClick = onClick).padding(vertical = 10.dp),
+                }
+                .clickable(onClick = onClick)
+                .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.size(46.dp).background(Panel, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
@@ -909,10 +928,13 @@ private fun TrackRow(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(track.title, color = if (isCurrent) Accent else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(track.artist, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.title, color = if (isCurrent) Accent else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, color = Muted, style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Accent else Muted, modifier = Modifier.clickable { onFavorite() }.padding(8.dp))
+            Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Accent else Muted,
+                modifier = Modifier.clickable { onFavorite() }.padding(8.dp))
             Text("＋", color = Accent, modifier = Modifier.clickable { onQueue() }.padding(7.dp))
             Text("⋮", color = Muted, modifier = Modifier.clickable { onPlaylist() }.padding(5.dp))
         }
