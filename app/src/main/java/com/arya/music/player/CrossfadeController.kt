@@ -74,7 +74,10 @@ class CrossfadeController(
                 cancelFade()
                 return
             }
-            if (secondary.playbackState == Player.STATE_READY) beginFade(configuredDuration)
+            val remaining = primary.duration - primary.currentPosition
+            if (secondary.playbackState == Player.STATE_READY && remaining <= configuredDuration) {
+                beginFade(configuredDuration)
+            }
             return
         }
 
@@ -87,7 +90,12 @@ class CrossfadeController(
         ) return
 
         val remaining = trackDuration - primary.currentPosition
-        if (remaining <= configuredDuration && remaining > 250L) {
+        // Prepare a little early so local-file decoding can finish before
+        // the requested fade window begins. The actual fade still uses the
+        // duration selected in Settings whenever enough time remains.
+        if (remaining <= configuredDuration + 3_000L && remaining > configuredDuration) {
+            prepareNext(currentIndex, nextIndex)
+        } else if (remaining <= configuredDuration && remaining > 250L) {
             prepareNext(currentIndex, nextIndex)
         }
     }
