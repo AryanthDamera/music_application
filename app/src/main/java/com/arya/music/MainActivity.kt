@@ -330,6 +330,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     }
                     Text("Play", color = Accent, modifier = Modifier.clickable { playlistTracks.firstOrNull()?.let { playTrack(it, playlistTracks) } }.padding(8.dp))
                 }
+                Text("Hold and drag to reorder · swipe left to remove", color = Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 6.dp))
                 if (playlistTracks.isEmpty()) {
                     Text("This playlist is empty. Add songs from your library using the ⋮ action.", color = Muted, modifier = Modifier.padding(vertical = 18.dp))
                 }
@@ -371,7 +372,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedAlbum = null; tab = "Albums" }.padding(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(selectedAlbum!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("\${albumTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        Text("${albumTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
                     Text("Play", color = Accent, modifier = Modifier.clickable { albumTracks.firstOrNull()?.let { playTrack(it, albumTracks) } }.padding(8.dp))
                 }
@@ -390,7 +391,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedArtist = null; tab = "Artists" }.padding(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(selectedArtist!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("\${artistTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        Text("${artistTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
                     Text("Play", color = Accent, modifier = Modifier.clickable { artistTracks.firstOrNull()?.let { playTrack(it, artistTracks) } }.padding(8.dp))
                 }
