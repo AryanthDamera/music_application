@@ -21,7 +21,7 @@ fun artistNames(track: Track): List<String> {
     if (credit.isBlank() || credit.equals("<unknown>", ignoreCase = true)) return listOf("Unknown artist")
 
     val separators = Regex(
-        """(?i)\\s*(?:/|;|\\||\\bfeat(?:uring)?\\.?\\b|\\bft\\.?\\b|\\bwith\\b|\\bx\\b|\\bvs\\.?\\b)\\s*"""
+        """(?i)\s*(?:/|;|\||\bfeat(?:uring)?\.?|\bft\.?|\bwith\b|\bx\b|\bvs\.?)\s*"""
     )
     return credit.split(separators)
         .map { it.trim().trim(',', '-', '–', '—') }
