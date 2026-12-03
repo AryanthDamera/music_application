@@ -22,6 +22,12 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.animateItem
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -161,6 +167,32 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 for (j in 0 until array.length()) ids.add(array.optLong(j))
                 playlists.add(item.optString("name") to ids)
             }
+
+            // Restore the last saved queue. On a fresh install this list is empty.
+            val savedQueueIds = (prefs.getString("queue_ids", "") ?: "")
+                .split(",").mapNotNull(String::toLongOrNull)
+            val trackById = tracks.associateBy { it.id }
+            val restoredQueue = if (player.mediaItemCount > 0) {
+                player.mediaItems.mapNotNull { item ->
+                    val mediaId = item.mediaId.toLongOrNull()
+                    mediaId?.let(trackById::get)
+                        ?: item.localConfiguration?.uri?.let { uri -> tracks.firstOrNull { it.uri == uri } }
+                }
+            } else {
+                savedQueueIds.mapNotNull(trackById::get)
+            }
+            queue.clear()
+            queue.addAll(restoredQueue)
+            queueKeys.clear()
+            restoredQueue.forEach { queueKeys.add(nextQueueKey++) }
+
+            if (player.mediaItemCount == 0 && restoredQueue.isNotEmpty()) {
+                val restoreIndex = prefs.getInt("queue_index", 0).coerceIn(0, restoredQueue.lastIndex)
+                val restorePosition = prefs.getLong("queue_position", 0L).coerceAtLeast(0L)
+                player.setMediaItems(restoredQueue.map(::mediaItemFor), restoreIndex, restorePosition)
+                player.prepare()
+            }
+            currentTrack = restoredQueue.getOrNull(player.currentMediaItemIndex.coerceAtLeast(0))
         }
     }
 
@@ -171,6 +203,10 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             override fun onRepeatModeChanged(newRepeatMode: Int) { repeatMode = newRepeatMode }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 currentTrack = queue.getOrNull(player.currentMediaItemIndex)
+                context.getSharedPreferences("arya_music", Context.MODE_PRIVATE).edit()
+                    .putInt("queue_index", player.currentMediaItemIndex.coerceAtLeast(0))
+                    .putLong("queue_position", player.currentPosition.coerceAtLeast(0L))
+                    .apply()
             }
             override fun onPlaybackStateChanged(playbackState: Int) { duration = player.duration.coerceAtLeast(0L) }
         }
@@ -200,6 +236,14 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             .putString("playlists", data.toString()).apply()
     }
 
+    fun saveQueue() {
+        context.getSharedPreferences("arya_music", Context.MODE_PRIVATE).edit()
+            .putString("queue_ids", queue.joinToString(",") { it.id.toString() })
+            .putInt("queue_index", player.currentMediaItemIndex.coerceAtLeast(0))
+            .putLong("queue_position", player.currentPosition.coerceAtLeast(0L))
+            .apply()
+    }
+
     fun playTrack(track: Track, source: List<Track> = tracks) {
         val selected = source.ifEmpty { listOf(track) }
         queue.clear()
@@ -208,6 +252,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         val start = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         player.setMediaItems(queue.map { trackItem ->
             MediaItem.Builder()
+                .setMediaId(trackItem.id.toString())
                 .setUri(trackItem.uri)
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(trackItem.title).setArtist(trackItem.artist).setAlbumTitle(trackItem.album).setArtworkUri(trackItem.artworkUri).build())
                 .build()
@@ -215,11 +260,13 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         player.prepare()
         player.play()
         currentTrack = track
+        saveQueue()
         showQueue = false
     }
 
     fun mediaItemFor(track: Track): MediaItem =
         MediaItem.Builder()
+            .setMediaId(track.id.toString())
             .setUri(track.uri)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album).setArtworkUri(track.artworkUri).build())
             .build()
@@ -232,6 +279,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             queue.add(track)
             queueKeys.add(nextQueueKey++)
             player.addMediaItem(player.mediaItemCount, mediaItemFor(track))
+            saveQueue()
         }
     }
 
@@ -242,6 +290,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         queue.add(to, moved)
         val movedKey = queueKeys.removeAt(from)
         queueKeys.add(to, movedKey)
+        saveQueue()
     }
 
     fun removeQueueItem(index: Int) {
@@ -258,6 +307,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         } else if (removingCurrent) {
             currentTrack = queue.getOrNull(player.currentMediaItemIndex)
         }
+        saveQueue()
     }
 
     val visibleTracks = (if (tab == "Favorites") tracks.filter { it.id in favorites } else tracks)
@@ -470,8 +520,17 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             if (showQueue) {
                 Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Up next · ${queue.size} tracks", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text("Clear", color = Muted, modifier = Modifier.clickable { player.clearMediaItems(); queue.clear(); queueKeys.clear(); currentTrack = null; showQueue = false }.padding(horizontal = 8.dp))
+                        Text("Queue · ${queue.size} tracks", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(if (shuffleEnabled) "Shuffle on" else "Shuffle", color = if (shuffleEnabled) Accent else Muted,
+                            modifier = Modifier.clickable { player.shuffleModeEnabled = !player.shuffleModeEnabled }.padding(horizontal = 8.dp))
+                        Text("Clear", color = Muted, modifier = Modifier.clickable {
+                            player.clearMediaItems()
+                            queue.clear()
+                            queueKeys.clear()
+                            currentTrack = null
+                            saveQueue()
+                            showQueue = false
+                        }.padding(horizontal = 8.dp))
                         Text("Close", color = Accent, modifier = Modifier.clickable { showQueue = false })
                     }
                     Text("Hold and drag to reorder · swipe left to remove", color = Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
@@ -479,6 +538,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         itemsIndexed(queue, key = { index, _ -> queueKeys[index] }) { index, track ->
                             QueueTrackRow(
                                 itemKey = queueKeys[index],
+                                modifier = Modifier.animateItem(),
                                 track = track,
                                 isCurrent = index == player.currentMediaItemIndex,
                                 onPlay = { if (index < player.mediaItemCount) { player.seekToDefaultPosition(index); player.play() } },
@@ -594,6 +654,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
 private fun QueueTrackRow(
     itemKey: Long,
     track: Track,
+    modifier: Modifier = Modifier,
     isCurrent: Boolean,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
@@ -604,40 +665,60 @@ private fun QueueTrackRow(
     val horizontalRemoveThreshold = with(density) { 72.dp.toPx() }
     val latestOnMove by rememberUpdatedState(onMove)
     val latestOnRemove by rememberUpdatedState(onRemove)
-    var verticalDrag by remember(itemKey) { mutableFloatStateOf(0f) }
-    var horizontalDrag by remember(itemKey) { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val verticalOffset = remember(itemKey) { Animatable(0f) }
+    val horizontalOffset = remember(itemKey) { Animatable(0f) }
+    var isDragging by remember(itemKey) { mutableStateOf(false) }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                translationY = verticalOffset.value
+                translationX = horizontalOffset.value
+                shadowElevation = if (isDragging) 12f else 0f
+            }
+            .zIndex(if (isDragging) 1f else 0f)
             .pointerInput(itemKey) {
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { verticalDrag = 0f },
+                    onDragStart = { isDragging = true },
                     onDrag = { change, amount ->
                         change.consume()
-                        verticalDrag += amount.y
-                        if (verticalDrag >= dragThreshold) {
+                        verticalOffset.snapTo(verticalOffset.value + amount.y)
+                        if (verticalOffset.value >= dragThreshold) {
                             latestOnMove(1)
-                            verticalDrag -= dragThreshold
-                        } else if (verticalDrag <= -dragThreshold) {
+                            verticalOffset.snapTo(verticalOffset.value - dragThreshold)
+                        } else if (verticalOffset.value <= -dragThreshold) {
                             latestOnMove(-1)
-                            verticalDrag += dragThreshold
+                            verticalOffset.snapTo(verticalOffset.value + dragThreshold)
                         }
                     },
-                    onDragEnd = { verticalDrag = 0f },
-                    onDragCancel = { verticalDrag = 0f }
+                    onDragEnd = {
+                        isDragging = false
+                        scope.launch { verticalOffset.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        scope.launch { verticalOffset.animateTo(0f, spring()) }
+                    }
                 )
             }
             .pointerInput(itemKey) {
                 detectHorizontalDragGestures(
                     onHorizontalDrag = { change, amount ->
                         change.consume()
-                        horizontalDrag += amount
+                        horizontalOffset.snapTo(horizontalOffset.value + amount)
                     },
                     onDragEnd = {
-                        if (horizontalDrag < -horizontalRemoveThreshold) latestOnRemove()
-                        horizontalDrag = 0f
+                        if (horizontalOffset.value < -horizontalRemoveThreshold) {
+                            scope.launch {
+                                horizontalOffset.animateTo(-size.width.toFloat(), spring(dampingRatio = 0.82f, stiffness = 500f))
+                                latestOnRemove()
+                            }
+                        } else {
+                            scope.launch { horizontalOffset.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
+                        }
                     },
-                    onDragCancel = { horizontalDrag = 0f }
+                    onDragCancel = { scope.launch { horizontalOffset.animateTo(0f, spring()) } }
                 )
             }
             .padding(vertical = 8.dp),
