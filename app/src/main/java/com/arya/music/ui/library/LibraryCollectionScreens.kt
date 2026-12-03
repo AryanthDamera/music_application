@@ -16,7 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.arya.music.data.Track
-import com.arya.music.data.libraryGroupKey
+import com.arya.music.data.albumGroupKey
+import com.arya.music.data.artistGroupKey
 import com.arya.music.ui.components.AlbumArtwork
 import com.arya.music.ui.theme.Accent
 import com.arya.music.ui.theme.Ink
@@ -28,21 +29,21 @@ fun AlbumLibraryScreen(
     context: Context,
     tracks: List<Track>,
     modifier: Modifier = Modifier,
-    onAlbumSelected: (String) -> Unit,
+    onAlbumSelected: (Track) -> Unit,
     onPlayAlbum: (List<Track>) -> Unit
 ) {
     Text("Browse albums", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
     val albums = tracks
-        .groupBy { libraryGroupKey(it.album) }
+        .groupBy(::albumGroupKey)
         .values
         .map { groupedTracks -> (groupedTracks.first().album.trim().ifBlank { "Unknown album" }) to groupedTracks }
         .sortedBy { it.first.lowercase() }
     LazyColumn(modifier) {
-        itemsIndexed(albums, key = { _, item -> libraryGroupKey(item.first) }) { _, item ->
+        itemsIndexed(albums, key = { _, item -> albumGroupKey(item.second.first()) }) { _, item ->
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 5.dp)
                     .background(Panel, RoundedCornerShape(16.dp))
-                    .clickable { onAlbumSelected(item.first) }
+                    .clickable { onAlbumSelected(item.second.first()) }
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -62,21 +63,21 @@ fun AlbumLibraryScreen(
 fun ArtistLibraryScreen(
     tracks: List<Track>,
     modifier: Modifier = Modifier,
-    onArtistSelected: (String) -> Unit,
+    onArtistSelected: (Track) -> Unit,
     onPlayArtist: (List<Track>) -> Unit
 ) {
     Text("Browse artists", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
     val artists = tracks
-        .groupBy { libraryGroupKey(it.artist) }
+        .groupBy(::artistGroupKey)
         .values
         .map { groupedTracks -> (groupedTracks.first().artist.trim().ifBlank { "Unknown artist" }) to groupedTracks }
         .sortedBy { it.first.lowercase() }
     LazyColumn(modifier) {
-        itemsIndexed(artists, key = { _, item -> libraryGroupKey(item.first) }) { _, item ->
+        itemsIndexed(artists, key = { _, item -> artistGroupKey(item.second.first()) }) { _, item ->
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 5.dp)
                     .background(Panel, RoundedCornerShape(16.dp))
-                    .clickable { onArtistSelected(item.first) }
+                    .clickable { onArtistSelected(item.second.first()) }
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
