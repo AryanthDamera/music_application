@@ -119,33 +119,24 @@ fun NowPlayingScreen(
 ) {
     val scrollState = rememberScrollState()
     var verticalDrag by remember { mutableFloatStateOf(0f) }
-    val dismissThreshold = with(LocalDensity.current) { 120.dp.toPx() }
+    val density = LocalDensity.current
+    val dismissThreshold = with(density) { 112.dp.toPx() }
+    val dismissDistance = with(density) { 760.dp.toPx() }
 
-    val swipeDownConnection = remember(scrollState, dismissThreshold, onBack) {
+    // Only take over downward movement when the page is already at its top.
+    // This avoids competing with the page's own vertical scrolling.
+    val swipeDownConnection = remember(scrollState, dismissThreshold, dismissDistance, onBack) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (scrollState.value == 0 && available.y > 0f) {
-                    verticalDrag = (verticalDrag + available.y).coerceAtLeast(0f)
+                if (available.y > 0f && scrollState.value == 0) {
+                    val delta = available.y * 0.88f
+                    verticalDrag = (verticalDrag + delta).coerceAtLeast(0f)
                     return Offset(0f, available.y)
                 }
                 if (verticalDrag > 0f && available.y < 0f) {
-                    val old = verticalDrag
-                    verticalDrag = (verticalDrag + available.y).coerceAtLeast(0f)
-                    return Offset(0f, verticalDrag - old)
-                }
-                return Offset.Zero
-            }
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                // At the top edge the content cannot scroll farther down. Use that
-                // unconsumed movement to pull the entire player down instead.
-                if (scrollState.value == 0 && available.y > 0f) {
-                    val resisted = available.y * 0.72f
-                    verticalDrag = (verticalDrag + resisted).coerceAtLeast(0f)
-                    return Offset(0f, available.y)
+                    val consumed = minOf(verticalDrag, -available.y)
+                    verticalDrag -= consumed
+                    return Offset(0f, -consumed)
                 }
                 return Offset.Zero
             }
@@ -153,13 +144,27 @@ fun NowPlayingScreen(
             override suspend fun onPreFling(available: Velocity): Velocity {
                 val drag = verticalDrag
                 if (drag > 0f) {
-                    if (drag >= dismissThreshold) {
+                    val shouldDismiss = drag >= dismissThreshold ||
+                        (available.y > 1250f && drag >= dismissThreshold * 0.2f)
+                    val animation = Animatable(drag)
+                    if (shouldDismiss) {
+                        animation.animateTo(
+                            dismissDistance,
+                            animationSpec = androidx.compose.animation.core.tween(
+                                durationMillis = 210,
+                                easing = androidx.compose.animation.core.FastOutSlowInEasing
+                            )
+                        ) { verticalDrag = value }
                         verticalDrag = 0f
                         onBack()
                     } else {
-                        Animatable(drag).animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 420f)) {
-                            verticalDrag = value
-                        }
+                        animation.animateTo(
+                            0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.82f,
+                                stiffness = 360f
+                            )
+                        ) { verticalDrag = value }
                         verticalDrag = 0f
                     }
                 }
