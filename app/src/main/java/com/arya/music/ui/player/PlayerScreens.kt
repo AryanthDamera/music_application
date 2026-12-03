@@ -200,7 +200,7 @@ fun NowPlayingScreen(
             Spacer(Modifier.width(40.dp))
         }
         Spacer(Modifier.height(24.dp))
-        AlbumArtwork(context, track.artworkUri, Modifier.fillMaxWidth().aspectRatio(1f))
+        AlbumArtwork(context, track.artworkUri, Modifier.fillMaxWidth().aspectRatio(1f), fallbackAudioUri = track.uri)
         Spacer(Modifier.height(28.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
