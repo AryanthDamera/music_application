@@ -545,6 +545,7 @@ private fun QueueTrackRow(
 ) {
     val density = LocalDensity.current
     val dragThreshold = with(density) { 58.dp.toPx() }
+    val horizontalRemoveThreshold = with(density) { 72.dp.toPx() }
     val latestOnMove by rememberUpdatedState(onMove)
     val latestOnRemove by rememberUpdatedState(onRemove)
     var verticalDrag by remember(itemKey) { mutableFloatStateOf(0f) }
@@ -577,7 +578,7 @@ private fun QueueTrackRow(
                         horizontalDrag += amount
                     },
                     onDragEnd = {
-                        if (horizontalDrag < -64f) latestOnRemove()
+                        if (horizontalDrag < -horizontalRemoveThreshold) latestOnRemove()
                         horizontalDrag = 0f
                     },
                     onDragCancel = { horizontalDrag = 0f }
@@ -605,6 +606,7 @@ private fun TrackRow(
     track: Track, isCurrent: Boolean, isFavorite: Boolean,
     onClick: () -> Unit, onFavorite: () -> Unit, onQueue: () -> Unit, onPlaylist: () -> Unit
 ) {
+    val swipeThreshold = with(LocalDensity.current) { 72.dp.toPx() }
     var dragDistance by remember(track.id) { mutableFloatStateOf(0f) }
     Column {
         Row(
@@ -612,8 +614,8 @@ private fun TrackRow(
                 detectHorizontalDragGestures(
                     onHorizontalDrag = { change, delta -> change.consume(); dragDistance += delta },
                     onDragEnd = {
-                        if (dragDistance > 55f) onQueue()
-                        else if (dragDistance < -55f) onPlaylist()
+                        if (dragDistance > swipeThreshold) onQueue()
+                        else if (dragDistance < -swipeThreshold) onPlaylist()
                         dragDistance = 0f
                     },
                     onDragCancel = { dragDistance = 0f }
