@@ -142,6 +142,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var selectedPlaylist by remember { mutableStateOf<String?>(null) }
+    var selectedAlbum by remember { mutableStateOf<String?>(null) }
+    var selectedArtist by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
@@ -333,21 +335,71 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 }
                 LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(playlistTracks, key = { _, track -> track.id }) { _, track ->
-                        TrackRow(
+                        PlaylistTrackRow(
                             track = track,
                             isCurrent = currentTrack?.id == track.id,
-                            isFavorite = track.id in favorites,
-                            onClick = { playTrack(track, playlistTracks) },
-                            onFavorite = { if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id); saveFavorites() },
-                            onQueue = { enqueue(track) },
-                            onPlaylist = {
-                                val index = playlists.indexOfFirst { it.first == selectedPlaylist }
-                                if (index >= 0) {
-                                    playlists[index].second.remove(track.id)
+                            onPlay = { playTrack(track, playlistTracks) },
+                            onRemove = {
+                                val pIndex = playlists.indexOfFirst { it.first == selectedPlaylist }
+                                if (pIndex >= 0) {
+                                    val updated = playlists[pIndex].second.toMutableList()
+                                    updated.remove(track.id)
+                                    playlists[pIndex] = playlists[pIndex].first to updated
                                     savePlaylists()
+                                }
+                            },
+                            onMove = { direction ->
+                                val pIndex = playlists.indexOfFirst { it.first == selectedPlaylist }
+                                if (pIndex >= 0) {
+                                    val updated = playlists[pIndex].second.toMutableList()
+                                    val from = updated.indexOf(track.id)
+                                    val to = (from + direction).coerceIn(0, updated.lastIndex)
+                                    if (from >= 0 && from != to) {
+                                        val moved = updated.removeAt(from)
+                                        updated.add(to, moved)
+                                        playlists[pIndex] = playlists[pIndex].first to updated
+                                        savePlaylists()
+                                    }
                                 }
                             }
                         )
+                    }
+                }
+            } else if (tab == "Album detail" && selectedAlbum != null) {
+                val albumTracks = tracks.filter { it.album == selectedAlbum }
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedAlbum = null; tab = "Albums" }.padding(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(selectedAlbum!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("\${albumTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text("Play", color = Accent, modifier = Modifier.clickable { albumTracks.firstOrNull()?.let { playTrack(it, albumTracks) } }.padding(8.dp))
+                }
+                AlbumArtwork(context, albumTracks.firstOrNull()?.artworkUri, Modifier.fillMaxWidth().height(170.dp))
+                LazyColumn(Modifier.weight(1f)) {
+                    itemsIndexed(albumTracks, key = { _, track -> track.id }) { _, track ->
+                        TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
+                            onClick = { playTrack(track, albumTracks) },
+                            onFavorite = { if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id); saveFavorites() },
+                            onQueue = { enqueue(track) }, onPlaylist = { trackToAdd = track })
+                    }
+                }
+            } else if (tab == "Artist detail" && selectedArtist != null) {
+                val artistTracks = tracks.filter { it.artist == selectedArtist }
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedArtist = null; tab = "Artists" }.padding(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(selectedArtist!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("\${artistTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text("Play", color = Accent, modifier = Modifier.clickable { artistTracks.firstOrNull()?.let { playTrack(it, artistTracks) } }.padding(8.dp))
+                }
+                LazyColumn(Modifier.weight(1f)) {
+                    itemsIndexed(artistTracks, key = { _, track -> track.id }) { _, track ->
+                        TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
+                            onClick = { playTrack(track, artistTracks) },
+                            onFavorite = { if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id); saveFavorites() },
+                            onQueue = { enqueue(track) }, onPlaylist = { trackToAdd = track })
                     }
                 }
             } else if (tab == "Albums") {
@@ -355,7 +407,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 val albums = tracks.groupBy { it.album }.toList().sortedBy { it.first.lowercase() }
                 LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(albums, key = { _, item -> item.first }) { _, item ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clickable { selectedAlbum = item.first; tab = "Album detail" }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             AlbumArtwork(context, item.second.firstOrNull()?.artworkUri, Modifier.size(52.dp))
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -372,7 +424,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 val artists = tracks.groupBy { it.artist }.toList().sortedBy { it.first.lowercase() }
                 LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(artists, key = { _, item -> item.first }) { _, item ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clickable { selectedArtist = item.first; tab = "Artist detail" }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(50.dp).background(Panel, RoundedCornerShape(25.dp)), contentAlignment = Alignment.Center) { Text("♫", color = Accent) }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -469,7 +521,10 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         Text(playlist.first, color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.fillMaxWidth().clickable {
                                 val chosen = trackToAdd!!
-                                if (chosen.id !in playlist.second) playlist.second.add(chosen.id)
+                                if (chosen.id !in playlist.second) {
+                                    val pIndex = playlists.indexOfFirst { it.first == playlist.first }
+                                    if (pIndex >= 0) playlists[pIndex] = playlist.first to (playlist.second + chosen.id).toMutableList()
+                                }
                                 savePlaylists()
                                 trackToAdd = null
                             }.padding(vertical = 12.dp))
@@ -597,6 +652,68 @@ private fun QueueTrackRow(
         }
         Text(if (isCurrent) "♫" else "≡", color = if (isCurrent) Accent else Muted,
             modifier = Modifier.padding(horizontal = 8.dp))
+    }
+    HorizontalDivider(color = Panel)
+}
+
+@Composable
+private fun PlaylistTrackRow(
+    track: Track,
+    isCurrent: Boolean,
+    onPlay: () -> Unit,
+    onRemove: () -> Unit,
+    onMove: (Int) -> Unit
+) {
+    val density = LocalDensity.current
+    val dragThreshold = with(density) { 58.dp.toPx() }
+    val removeThreshold = with(density) { 72.dp.toPx() }
+    val latestOnMove by rememberUpdatedState(onMove)
+    val latestOnRemove by rememberUpdatedState(onRemove)
+    var verticalDrag by remember(track.id) { mutableFloatStateOf(0f) }
+    var horizontalDrag by remember(track.id) { mutableFloatStateOf(0f) }
+
+    Row(
+        Modifier.fillMaxWidth()
+            .pointerInput(track.id) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { verticalDrag = 0f },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        verticalDrag += amount.y
+                        if (verticalDrag >= dragThreshold) {
+                            latestOnMove(1)
+                            verticalDrag -= dragThreshold
+                        } else if (verticalDrag <= -dragThreshold) {
+                            latestOnMove(-1)
+                            verticalDrag += dragThreshold
+                        }
+                    },
+                    onDragEnd = { verticalDrag = 0f },
+                    onDragCancel = { verticalDrag = 0f }
+                )
+            }
+            .pointerInput(track.id) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, amount -> change.consume(); horizontalDrag += amount },
+                    onDragEnd = {
+                        if (horizontalDrag < -removeThreshold) latestOnRemove()
+                        horizontalDrag = 0f
+                    },
+                    onDragCancel = { horizontalDrag = 0f }
+                )
+            }
+            .padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("⠿", color = Muted, modifier = Modifier.padding(end = 10.dp))
+        Column(Modifier.weight(1f).clickable(onClick = onPlay)) {
+            Text(track.title, color = if (isCurrent) Accent else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, color = Muted, style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text("×", color = Muted, modifier = Modifier.clickable(onClick = onRemove).padding(10.dp))
     }
     HorizontalDivider(color = Panel)
 }
