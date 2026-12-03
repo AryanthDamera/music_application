@@ -480,7 +480,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     }
                 }
             } else if (tab == "Album detail" && selectedAlbum != null) {
-                val albumTracks = tracks.filter { it.album == selectedAlbum }
+                val albumTracks = tracks.filter { libraryGroupKey(it.album) == libraryGroupKey(selectedAlbum.orEmpty()) }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedAlbum = null; tab = "Albums" }.padding(8.dp))
                     Column(Modifier.weight(1f)) {
@@ -499,7 +499,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     }
                 }
             } else if (tab == "Artist detail" && selectedArtist != null) {
-                val artistTracks = tracks.filter { it.artist == selectedArtist }
+                val artistTracks = tracks.filter { libraryGroupKey(it.artist) == libraryGroupKey(selectedArtist.orEmpty()) }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedArtist = null; tab = "Artists" }.padding(8.dp))
                     Column(Modifier.weight(1f)) {
@@ -518,9 +518,13 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 }
             } else if (tab == "Albums") {
                 Text("Browse albums", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
-                val albums = tracks.groupBy { it.album }.toList().sortedBy { it.first.lowercase() }
+                val albums = tracks
+                    .groupBy { libraryGroupKey(it.album) }
+                    .values
+                    .map { groupedTracks -> (groupedTracks.first().album.trim().ifBlank { "Unknown album" }) to groupedTracks }
+                    .sortedBy { it.first.lowercase(Locale.ROOT) }
                 LazyColumn(Modifier.weight(1f)) {
-                    itemsIndexed(albums, key = { _, item -> item.first }) { _, item ->
+                    itemsIndexed(albums, key = { _, item -> libraryGroupKey(item.first) }) { _, item ->
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 5.dp)
                                 .background(Panel, RoundedCornerShape(16.dp))
@@ -540,9 +544,13 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 }
             } else if (tab == "Artists") {
                 Text("Browse artists", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
-                val artists = tracks.groupBy { it.artist }.toList().sortedBy { it.first.lowercase() }
+                val artists = tracks
+                    .groupBy { libraryGroupKey(it.artist) }
+                    .values
+                    .map { groupedTracks -> (groupedTracks.first().artist.trim().ifBlank { "Unknown artist" }) to groupedTracks }
+                    .sortedBy { it.first.lowercase(Locale.ROOT) }
                 LazyColumn(Modifier.weight(1f)) {
-                    itemsIndexed(artists, key = { _, item -> item.first }) { _, item ->
+                    itemsIndexed(artists, key = { _, item -> libraryGroupKey(item.first) }) { _, item ->
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 5.dp)
                                 .background(Panel, RoundedCornerShape(16.dp))
@@ -638,6 +646,22 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 88.dp)
+                    .pointerInput(snackbarHostState.currentSnackbarData) {
+                        var horizontalSwipe = 0f
+                        detectHorizontalDragGestures(
+                            onHorizontalDrag = { change, dragAmount ->
+                                horizontalSwipe += dragAmount
+                                change.consume()
+                            },
+                            onDragEnd = {
+                                if (kotlin.math.abs(horizontalSwipe) >= 48.dp.toPx()) {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                }
+                                horizontalSwipe = 0f
+                            },
+                            onDragCancel = { horizontalSwipe = 0f }
+                        )
+                    }
             )
         }
     }
@@ -1305,6 +1329,9 @@ private fun scanAudio(context: Context): List<Track> {
     } catch (_: Exception) { return emptyList() }
     return result
 }
+
+private fun libraryGroupKey(value: String): String =
+    value.trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT).ifBlank { "unknown" }
 
 private fun formatTime(ms: Long): String {
     val seconds = (ms / 1000).coerceAtLeast(0)
