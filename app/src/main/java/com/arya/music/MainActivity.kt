@@ -3,7 +3,8 @@ package com.arya.music
 import com.arya.music.data.LibraryPreferences
 import com.arya.music.data.Track
 import com.arya.music.data.scanAudio
-import com.arya.music.data.libraryGroupKey
+import com.arya.music.data.albumGroupKey
+import com.arya.music.data.artistGroupKey
 import com.arya.music.ui.theme.Ink
 import com.arya.music.ui.theme.Panel
 import com.arya.music.ui.theme.Accent
@@ -37,6 +38,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -82,6 +84,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.hypot
 
 
 
@@ -174,8 +177,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var selectedPlaylist by remember { mutableStateOf<String?>(null) }
-    var selectedAlbum by remember { mutableStateOf<String?>(null) }
-    var selectedArtist by remember { mutableStateOf<String?>(null) }
+    var selectedAlbum by remember { mutableStateOf<Track?>(null) }
+    var selectedArtist by remember { mutableStateOf<Track?>(null) }
 
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
@@ -212,7 +215,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 player.setMediaItems(restoredQueue.map(::mediaItemFor), restoreIndex, restorePosition)
                 player.prepare()
             }
-            currentTrack = restoredQueue.getOrNull(player.currentMediaItemIndex.coerceAtLeast(0))
+            currentTrack = if (player.currentMediaItemIndex >= 0) restoredQueue.getOrNull(player.currentMediaItemIndex) else null
         }
     }
 
@@ -223,7 +226,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             override fun onRepeatModeChanged(newRepeatMode: Int) { repeatMode = newRepeatMode }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 currentTrack = queue.getOrNull(player.currentMediaItemIndex)
-                libraryPreferences.saveQueuePosition(player.currentMediaItemIndex, player.currentPosition)
+                libraryPreferences.saveQueue(queue.map { it.id }, player.currentMediaItemIndex, player.currentPosition)
             }
             override fun onPlaybackStateChanged(playbackState: Int) { duration = player.duration.coerceAtLeast(0L) }
         }
@@ -235,7 +238,10 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         while (true) {
             position = player.currentPosition.coerceAtLeast(0L)
             duration = player.duration.coerceAtLeast(0L)
-            delay(400)
+            if (player.mediaItemCount > 0) {
+                libraryPreferences.saveQueuePosition(player.currentMediaItemIndex, player.currentPosition)
+            }
+            delay(2_000)
         }
     }
 
@@ -455,11 +461,11 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     }
                 }
             } else if (tab == "Album detail" && selectedAlbum != null) {
-                val albumTracks = tracks.filter { libraryGroupKey(it.album) == libraryGroupKey(selectedAlbum.orEmpty()) }
+                val albumTracks = tracks.filter { albumGroupKey(it) == albumGroupKey(selectedAlbum!!) }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedAlbum = null; tab = "Albums" }.padding(8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(selectedAlbum!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(selectedAlbum!!.album, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${albumTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
                     Text("Play", color = Accent, modifier = Modifier.clickable { albumTracks.firstOrNull()?.let { playTrack(it, albumTracks) } }.padding(8.dp))
@@ -474,11 +480,11 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     }
                 }
             } else if (tab == "Artist detail" && selectedArtist != null) {
-                val artistTracks = tracks.filter { libraryGroupKey(it.artist) == libraryGroupKey(selectedArtist.orEmpty()) }
+                val artistTracks = tracks.filter { artistGroupKey(it) == artistGroupKey(selectedArtist!!) }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedArtist = null; tab = "Artists" }.padding(8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(selectedArtist!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(selectedArtist!!.artist, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${artistTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
                     Text("Play", color = Accent, modifier = Modifier.clickable { artistTracks.firstOrNull()?.let { playTrack(it, artistTracks) } }.padding(8.dp))
@@ -583,19 +589,23 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 88.dp)
                     .pointerInput(snackbarHostState.currentSnackbarData) {
-                        var horizontalSwipe = 0f
-                        detectHorizontalDragGestures(
-                            onHorizontalDrag = { change, dragAmount ->
-                                horizontalSwipe += dragAmount
+                        var totalX = 0f
+                        var totalY = 0f
+                        detectDragGestures(
+                            onDragStart = { totalX = 0f; totalY = 0f },
+                            onDrag = { change, dragAmount ->
+                                totalX += dragAmount.x
+                                totalY += dragAmount.y
                                 change.consume()
                             },
                             onDragEnd = {
-                                if (kotlin.math.abs(horizontalSwipe) >= 48.dp.toPx()) {
+                                if (hypot(totalX, totalY) >= 48.dp.toPx()) {
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                 }
-                                horizontalSwipe = 0f
+                                totalX = 0f
+                                totalY = 0f
                             },
-                            onDragCancel = { horizontalSwipe = 0f }
+                            onDragCancel = { totalX = 0f; totalY = 0f }
                         )
                     }
             )
