@@ -386,18 +386,28 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 }
                 LazyColumn {
                     itemsIndexed(playlists) { _, playlist ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .padding(vertical = 5.dp)
+                                .background(Panel, RoundedCornerShape(16.dp))
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(48.dp).background(Ink, RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) { Text("♫", color = Accent, style = MaterialTheme.typography.headlineSmall) }
+                            Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f).clickable {
                                 selectedPlaylist = playlist.first
                                 tab = "Playlist detail"
                             }) {
-                                Text(playlist.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-                                Text("${playlist.second.size} songs · tap to play", color = Muted, style = MaterialTheme.typography.bodySmall)
+                                Text(playlist.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${playlist.second.size} songs", color = Muted, style = MaterialTheme.typography.bodySmall)
                             }
                             Text("✎", color = Accent, modifier = Modifier.clickable { renameTarget = playlist.first; renameText = playlist.first }.padding(8.dp))
                             Text("×", color = Muted, modifier = Modifier.clickable { deleteTarget = playlist.first }.padding(8.dp))
                         }
-                        HorizontalDivider(color = Panel)
                     }
                 }
             } else if (tab == "Playlist detail" && selectedPlaylist != null) {
@@ -489,16 +499,21 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 val albums = tracks.groupBy { it.album }.toList().sortedBy { it.first.lowercase() }
                 LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(albums, key = { _, item -> item.first }) { _, item ->
-                        Row(Modifier.fillMaxWidth().clickable { selectedAlbum = item.first; tab = "Album detail" }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AlbumArtwork(context, item.second.firstOrNull()?.artworkUri, Modifier.size(52.dp))
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                                .background(Panel, RoundedCornerShape(16.dp))
+                                .clickable { selectedAlbum = item.first; tab = "Album detail" }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AlbumArtwork(context, item.second.firstOrNull()?.artworkUri, Modifier.size(58.dp))
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(item.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${item.second.firstOrNull()?.artist ?: "Unknown artist"} · ${item.second.size} tracks", color = Muted, style = MaterialTheme.typography.bodySmall)
+                                Text("${item.second.firstOrNull()?.artist ?: "Unknown artist"} · ${item.second.size} tracks", color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                             }
                             Text("▶", color = Accent, modifier = Modifier.clickable { item.second.firstOrNull()?.let { playTrack(it, item.second) } }.padding(10.dp))
                         }
-                        HorizontalDivider(color = Panel)
                     }
                 }
             } else if (tab == "Artists") {
@@ -506,16 +521,23 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 val artists = tracks.groupBy { it.artist }.toList().sortedBy { it.first.lowercase() }
                 LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(artists, key = { _, item -> item.first }) { _, item ->
-                        Row(Modifier.fillMaxWidth().clickable { selectedArtist = item.first; tab = "Artist detail" }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(50.dp).background(Panel, RoundedCornerShape(25.dp)), contentAlignment = Alignment.Center) { Text("♫", color = Accent) }
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                                .background(Panel, RoundedCornerShape(16.dp))
+                                .clickable { selectedArtist = item.first; tab = "Artist detail" }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(54.dp).background(Ink, RoundedCornerShape(27.dp)), contentAlignment = Alignment.Center) {
+                                Text("♫", color = Accent, style = MaterialTheme.typography.titleLarge)
+                            }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(item.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                                Text(item.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("${item.second.size} tracks", color = Muted, style = MaterialTheme.typography.bodySmall)
                             }
                             Text("▶", color = Accent, modifier = Modifier.clickable { item.second.firstOrNull()?.let { playTrack(it, item.second) } }.padding(10.dp))
                         }
-                        HorizontalDivider(color = Panel)
                     }
                 }
             } else {
