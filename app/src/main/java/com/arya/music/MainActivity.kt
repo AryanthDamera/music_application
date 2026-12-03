@@ -1,47 +1,406 @@
 package com.arya.music
 
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.content.pm.PackageManager
+import android.database.Cursor
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import com.arya.music.ui.theme.AryaMusicTheme
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+private val Ink = androidx.compose.ui.graphics.Color(0xFF090B0A)
+private val Panel = androidx.compose.ui.graphics.Color(0xFF171B18)
+private val Accent = androidx.compose.ui.graphics.Color(0xFFB7F36B)
+private val Muted = androidx.compose.ui.graphics.Color(0xFF9AA39A)
+
+data class Track(val id: Long, val title: String, val artist: String, val album: String, val duration: Long, val uri: Uri)
 
 class MainActivity : ComponentActivity() {
+    private lateinit var player: ExoPlayer
+
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        showMusicUi(granted)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        player = ExoPlayer.Builder(this).build()
+        val permission = audioPermission()
+        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) {
+            showMusicUi(true)
+        } else {
+            showMusicUi(false)
+            permissionLauncher.launch(permission)
+        }
+    }
+
+    private fun audioPermission(): String =
+        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+        else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private fun showMusicUi(granted: Boolean) {
         setContent {
-            AryaMusicTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
+            MaterialTheme(colorScheme = darkColorScheme(primary = Accent, onPrimary = Ink, background = Ink, surface = Panel)) {
+                AryaMusicScreen(this, player, granted) { permissionLauncher.launch(audioPermission()) }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        player.release()
+        super.onDestroy()
+    }
+}
+
+@Composable
+private fun AryaMusicScreen(context: Context, player: ExoPlayer, hasPermission: Boolean, onRequestPermission: () -> Unit) {
+    val tracks = remember { mutableStateListOf<Track>() }
+    val queue = remember { mutableStateListOf<Track>() }
+    val favorites = remember { mutableStateListOf<Long>() }
+    val playlists = remember { mutableStateListOf<Pair<String, MutableList<Long>>>() }
+    var currentTrack by remember { mutableStateOf<Track?>(null) }
+    var playing by remember { mutableStateOf(player.isPlaying) }
+    var position by remember { mutableLongStateOf(0L) }
+    var duration by remember { mutableLongStateOf(0L) }
+    var search by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf("Songs") }
+    var showQueue by remember { mutableStateOf(false) }
+    var createPlaylist by remember { mutableStateOf(false) }
+    var playlistName by remember { mutableStateOf("") }
+    var reverseSort by remember { mutableStateOf(false) }
+
+    LaunchedEffect(hasPermission) {
+        if (hasPermission) {
+            tracks.clear()
+            tracks.addAll(scanAudio(context))
+            val prefs = context.getSharedPreferences("arya_music", Context.MODE_PRIVATE)
+            favorites.clear()
+            favorites.addAll((prefs.getString("favorites", "") ?: "").split(",").mapNotNull(String::toLongOrNull))
+            playlists.clear()
+            val saved = JSONArray(prefs.getString("playlists", "[]") ?: "[]")
+            for (i in 0 until saved.length()) {
+                val item = saved.getJSONObject(i)
+                val ids = mutableListOf<Long>()
+                val array = item.optJSONArray("ids") ?: JSONArray()
+                for (j in 0 until array.length()) ids.add(array.optLong(j))
+                playlists.add(item.optString("name") to ids)
+            }
+        }
+    }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                currentTrack = queue.getOrNull(player.currentMediaItemIndex)
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) { duration = player.duration.coerceAtLeast(0L) }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+
+    LaunchedEffect(player) {
+        while (true) {
+            position = player.currentPosition.coerceAtLeast(0L)
+            duration = player.duration.coerceAtLeast(0L)
+            delay(400)
+        }
+    }
+
+    fun saveFavorites() {
+        context.getSharedPreferences("arya_music", Context.MODE_PRIVATE).edit()
+            .putString("favorites", favorites.joinToString(",")).apply()
+    }
+
+    fun savePlaylists() {
+        val data = JSONArray()
+        playlists.forEach { (name, ids) ->
+            data.put(JSONObject().put("name", name).put("ids", JSONArray(ids)))
+        }
+        context.getSharedPreferences("arya_music", Context.MODE_PRIVATE).edit()
+            .putString("playlists", data.toString()).apply()
+    }
+
+    fun playTrack(track: Track, source: List<Track> = tracks) {
+        val selected = source.ifEmpty { listOf(track) }
+        queue.clear()
+        queue.addAll(selected)
+        val start = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        player.setMediaItems(queue.map { MediaItem.fromUri(it.uri) }, start, 0L)
+        player.prepare()
+        player.play()
+        currentTrack = track
+        showQueue = false
+    }
+
+    fun enqueue(track: Track) {
+        if (player.mediaItemCount == 0) {
+            playTrack(track, listOf(track))
+        } else {
+            val index = (player.currentMediaItemIndex + 1).coerceAtMost(queue.size)
+            queue.add(index, track)
+            player.addMediaItem(index, MediaItem.fromUri(track.uri))
+        }
+    }
+
+    val visibleTracks = (if (tab == "Favorites") tracks.filter { it.id in favorites } else tracks)
+        .filter { search.isBlank() || it.title.contains(search, true) || it.artist.contains(search, true) || it.album.contains(search, true) }
+        .let { if (reverseSort) it.reversed() else it }
+
+    Surface(Modifier.fillMaxSize(), color = Ink) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+            Spacer(Modifier.height(22.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("ARYA", color = Accent, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge)
+                    Text("Music", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineLarge)
+                }
+                Text("♫", color = Accent, style = MaterialTheme.typography.headlineLarge)
+            }
+            Spacer(Modifier.height(18.dp))
+            OutlinedTextField(
+                value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
+                singleLine = true, placeholder = { Text("Search songs, artists, albums…", color = Muted) },
+                shape = RoundedCornerShape(18.dp)
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf("Songs", "Favorites", "Playlists").forEach { label ->
+                    Button(onClick = { tab = label }, colors = ButtonDefaults.buttonColors(
+                        containerColor = if (tab == label) Accent else Panel,
+                        contentColor = if (tab == label) Ink else MaterialTheme.colorScheme.onSurface
+                    )) { Text(label) }
+                }
+                Spacer(Modifier.weight(1f))
+                Text("⇅", color = Accent, modifier = Modifier.clickable { reverseSort = !reverseSort }.padding(8.dp))
+            }
+
+            if (!hasPermission) {
+                Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Arya Music needs access to audio files.", color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = onRequestPermission) { Text("Grant audio access") }
+                }
+            } else if (tab == "Playlists") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Your playlists", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("+ New", color = Accent, modifier = Modifier.clickable { createPlaylist = true }.padding(8.dp))
+                }
+                LazyColumn {
+                    itemsIndexed(playlists) { _, playlist ->
+                        Column(Modifier.fillMaxWidth().clickable {
+                            val selected = tracks.filter { it.id in playlist.second }
+                            selected.firstOrNull()?.let { playTrack(it, selected) }
+                        }.padding(vertical = 14.dp)) {
+                            Text(playlist.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                            Text("\${playlist.second.size} songs", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        HorizontalDivider(color = Panel)
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (tab == "Favorites") "Liked songs" else "Your library", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("\${visibleTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
+                }
+                if (visibleTracks.isEmpty()) {
+                    Text(if (tracks.isEmpty()) "No audio files found on this device." else "No matching songs.", color = Muted, modifier = Modifier.padding(top = 28.dp))
+                }
+                LazyColumn(Modifier.weight(1f)) {
+                    itemsIndexed(visibleTracks, key = { _, track -> track.id }) { _, track ->
+                        TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
+                            onClick = { playTrack(track, visibleTracks) },
+                            onFavorite = {
+                                if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id)
+                                saveFavorites()
+                            },
+                            onQueue = { enqueue(track) },
+                            onPlaylist = {
+                                if (playlists.isEmpty()) createPlaylist = true
+                                else {
+                                    val first = playlists.first()
+                                    if (track.id !in first.second) first.second.add(track.id)
+                                    savePlaylists()
+                                }
+                            })
+                    }
                 }
             }
+
+            currentTrack?.let { track ->
+                MiniPlayer(track, playing, position, duration,
+                    onQueue = { showQueue = !showQueue },
+                    onToggle = { if (player.isPlaying) player.pause() else player.play() },
+                    onNext = { player.seekToNextMediaItem() },
+                    onPrevious = { player.seekToPreviousMediaItem() },
+                    onSeek = { player.seekTo(it) })
+            }
+            if (showQueue) {
+                Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Up next · \${queue.size} tracks", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("Close", color = Accent, modifier = Modifier.clickable { showQueue = false })
+                    }
+                    queue.toList().forEachIndexed { index, track ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (index == player.currentMediaItemIndex) "♫" else "♪", color = Accent, modifier = Modifier.width(26.dp))
+                            Text(track.title, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text("×", color = Muted, modifier = Modifier.clickable {
+                                if (index < player.mediaItemCount) player.removeMediaItem(index)
+                                queue.removeAt(index)
+                            }.padding(horizontal = 8.dp))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+
+    if (createPlaylist) {
+        AlertDialog(
+            onDismissRequest = { createPlaylist = false },
+            title = { Text("Create playlist") },
+            text = { OutlinedTextField(value = playlistName, onValueChange = { playlistName = it }, label = { Text("Playlist name") }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val name = playlistName.trim()
+                    if (name.isNotEmpty() && playlists.none { it.first.equals(name, true) }) {
+                        playlists.add(name to mutableListOf())
+                        savePlaylists()
+                    }
+                    playlistName = ""
+                    createPlaylist = false
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { createPlaylist = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun TrackRow(
+    track: Track, isCurrent: Boolean, isFavorite: Boolean,
+    onClick: () -> Unit, onFavorite: () -> Unit, onQueue: () -> Unit, onPlaylist: () -> Unit
+) {
+    var dragDistance by remember(track.id) { mutableFloatStateOf(0f) }
+    Column {
+        Row(
+            Modifier.fillMaxWidth().pointerInput(track.id) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { _, delta -> dragDistance += delta },
+                    onDragEnd = {
+                        if (dragDistance > 55f) onQueue()
+                        else if (dragDistance < -55f) onPlaylist()
+                        dragDistance = 0f
+                    },
+                    onDragCancel = { dragDistance = 0f }
+                )
+            }.clickable(onClick = onClick).padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(46.dp).background(Panel, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                Text("♫", color = if (isCurrent) Accent else Muted, style = MaterialTheme.typography.titleLarge)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(track.title, color = if (isCurrent) Accent else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Accent else Muted, modifier = Modifier.clickable { onFavorite() }.padding(8.dp))
+            Text("＋", color = Accent, modifier = Modifier.clickable { onQueue() }.padding(7.dp))
+            Text("⋮", color = Muted, modifier = Modifier.clickable { onPlaylist() }.padding(5.dp))
+        }
+        HorizontalDivider(color = Panel)
+    }
+}
+
+@Composable
+private fun MiniPlayer(
+    track: Track, playing: Boolean, position: Long, duration: Long,
+    onQueue: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).clickable { onQueue() }.padding(horizontal = 12.dp, vertical = 9.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).background(Ink, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                Text("♫", color = Accent, style = MaterialTheme.typography.titleLarge)
+            }
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Text(track.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            }
+            Text("|◀", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.clickable { onPrevious() }.padding(6.dp))
+            Text(if (playing) "Ⅱ" else "▶", color = Accent, modifier = Modifier.clickable { onToggle() }.padding(8.dp))
+            Text("▶|", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.clickable { onNext() }.padding(6.dp))
+            Text("☷", color = Accent, modifier = Modifier.clickable { onQueue() }.padding(6.dp))
+        }
+        Slider(
+            value = if (duration > 0) position.coerceAtMost(duration).toFloat() else 0f,
+            onValueChange = { onSeek(it.toLong()) },
+            valueRange = 0f..\${duration.coerceAtLeast(1L).toFloat()},
+            modifier = Modifier.height(22.dp)
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatTime(position), color = Muted, style = MaterialTheme.typography.labelSmall)
+            Text(formatTime(duration), color = Muted, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
 
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
+private fun scanAudio(context: Context): List<Track> {
+    val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+    val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION)
+    val result = mutableListOf<Track>()
+    try {
+        context.contentResolver.query(collection, projection, "\${MediaStore.Audio.Media.IS_MUSIC} != 0", null, "\${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor: Cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+            val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+            val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idCol)
+                result.add(Track(id, cursor.getString(titleCol) ?: "Unknown title",
+                    cursor.getString(artistCol)?.takeUnless { it == "<unknown>" } ?: "Unknown artist",
+                    cursor.getString(albumCol) ?: "Unknown album", cursor.getLong(durationCol),
+                    ContentUris.withAppendedId(collection, id)))
+            }
+        }
+    } catch (_: Exception) { return emptyList() }
+    return result
 }
 
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    AryaMusicTheme {
-        Greeting("Android")
-    }
+private fun formatTime(ms: Long): String {
+    val seconds = (ms / 1000).coerceAtLeast(0)
+    return String.format(Locale.getDefault(), "%d:%02d", seconds / 60, seconds % 60)
 }
