@@ -153,18 +153,27 @@ fun NowPlayingScreen(
                     verticalDrag = (verticalDrag + available.y).coerceAtLeast(0f)
                     return Offset(0f, available.y)
                 }
+                // If the user reverses direction during a pull-down, cancel the pending dismiss.
+                if (verticalDrag > 0f && available.y < 0f) {
+                    val previous = verticalDrag
+                    verticalDrag = (verticalDrag + available.y).coerceAtLeast(0f)
+                    return Offset(0f, verticalDrag - previous)
+                }
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (verticalDrag > 0f) {
-                    if (verticalDrag >= dismissThreshold) {
+                val dragAtRelease = verticalDrag
+                if (dragAtRelease > 0f) {
+                    if (dragAtRelease >= dismissThreshold) {
+                        verticalDrag = 0f
                         onBack()
                     } else {
-                        Animatable(verticalDrag).animateTo(
+                        Animatable(dragAtRelease).animateTo(
                             0f,
                             spring(dampingRatio = 0.78f, stiffness = 420f)
                         ) { verticalDrag = value }
+                        verticalDrag = 0f
                     }
                 }
                 return Velocity.Zero
