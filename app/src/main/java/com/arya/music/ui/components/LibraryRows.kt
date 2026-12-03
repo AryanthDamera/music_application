@@ -125,12 +125,9 @@ fun QueueTrackRow(
                     onDrag = { change, amount ->
                         change.consume()
                         verticalOffset += amount.y
-                        // Keep the drag offset continuous while allowing a row to cross
-                        // several neighbours during one long-press gesture. The leftover
-                        // distance is retained so fast finger movement is not discarded.
-                        // Reorder at most one row per pointer event. The previous
-                        // while-loops could process several stale moves in one frame, making
-                        // the dragged song jump ahead of the finger.
+                        // Keep the drag offset continuous. Process only one row crossing
+                        // per pointer event so a large touch delta cannot trigger several
+                        // reorder callbacks in the same frame and make the row jump ahead.
                         if (verticalOffset >= dragThreshold) {
                             latestOnMove(1)
                             verticalOffset -= dragThreshold
