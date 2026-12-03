@@ -25,6 +25,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
@@ -126,6 +131,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boolean, onRequestPermission: () -> Unit) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val screenScope = rememberCoroutineScope()
     val tracks = remember { mutableStateListOf<Track>() }
     val queue = remember { mutableStateListOf<Track>() }
     val queueKeys = remember { mutableStateListOf<Long>() }
@@ -291,6 +298,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             queueKeys.add(nextQueueKey++)
             player.addMediaItem(player.mediaItemCount, mediaItemFor(track))
             saveQueue()
+            screenScope.launch { snackbarHostState.showSnackbar("Added to queue") }
         }
     }
 
@@ -612,6 +620,10 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             }
             Spacer(Modifier.height(4.dp))
         }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+        )
     }
 
     if (showNowPlaying && currentTrack != null) {
@@ -1068,50 +1080,45 @@ private fun NowPlayingScreen(
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     var verticalDrag by remember { mutableFloatStateOf(0f) }
-    val density = LocalDensity.current
-    val dismissThreshold = with(density) { 120.dp.toPx() }
+    val dismissThreshold = with(LocalDensity.current) { 120.dp.toPx() }
 
     LaunchedEffect(queueVisible) {
         if (queueVisible) {
-            // Let the queue section enter composition before scrolling to it.
             kotlinx.coroutines.yield()
             scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
+
+    val swipeDownConnection = remember(scrollState, dismissThreshold) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (scrollState.value == 0 && available.y > 0f) {
+                    verticalDrag = (verticalDrag + available.y).coerceAtLeast(0f)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (verticalDrag > 0f) {
+                    if (verticalDrag >= dismissThreshold) {
+                        onBack()
+                    } else {
+                        Animatable(verticalDrag).animateTo(
+                            0f,
+                            spring(dampingRatio = 0.78f, stiffness = 420f)
+                        ) { verticalDrag = value }
+                    }
+                }
+                return Velocity.Zero
+            }
         }
     }
 
     Column(
         Modifier.fillMaxSize()
             .background(Ink)
-            .pointerInput(scrollState.value) {
-                detectVerticalDragGestures(
-                    onVerticalDrag = { change, amount ->
-                        if (scrollState.value == 0 && amount > 0f) {
-                            change.consume()
-                            verticalDrag = (verticalDrag + amount).coerceAtLeast(0f)
-                        }
-                    },
-                    onDragEnd = {
-                        if (scrollState.value == 0 && verticalDrag >= dismissThreshold) {
-                            onBack()
-                        } else {
-                            scope.launch {
-                                Animatable(verticalDrag).animateTo(
-                                    0f,
-                                    spring(dampingRatio = 0.82f, stiffness = 520f)
-                                ) { verticalDrag = value }
-                            }
-                        }
-                    },
-                    onDragCancel = {
-                        scope.launch {
-                            Animatable(verticalDrag).animateTo(
-                                0f,
-                                spring(dampingRatio = 0.82f, stiffness = 520f)
-                            ) { verticalDrag = value }
-                        }
-                    }
-                )
-            }
+            .nestedScroll(swipeDownConnection)
             .graphicsLayer { translationY = verticalDrag }
             .verticalScroll(scrollState)
             .padding(horizontal = 24.dp, vertical = 18.dp),
@@ -1123,8 +1130,7 @@ private fun NowPlayingScreen(
             Spacer(Modifier.weight(1f))
             Text("NOW PLAYING", color = Muted, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.weight(1f))
-            Text("☷", color = Accent, style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.clickable { onQueue() }.padding(8.dp))
+            Spacer(Modifier.width(40.dp))
         }
         Spacer(Modifier.height(24.dp))
         AlbumArtwork(context, track.artworkUri, Modifier.fillMaxWidth().aspectRatio(1f))
@@ -1148,17 +1154,19 @@ private fun NowPlayingScreen(
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("⤨", color = if (shuffleEnabled) Accent else Muted, style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.clickable { onShuffle() }.padding(8.dp))
+                modifier = Modifier.clickable { onShuffle() }.padding(6.dp))
             Text("|◀", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.clickable { onPrevious() }.padding(8.dp))
+                modifier = Modifier.clickable { onPrevious() }.padding(6.dp))
             Box(Modifier.size(68.dp).background(Accent, RoundedCornerShape(50)).clickable { onToggle() }, contentAlignment = Alignment.Center) {
                 Text(if (playing) "Ⅱ" else "▶", color = Ink, style = MaterialTheme.typography.headlineLarge)
             }
             Text("▶|", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.clickable { onNext() }.padding(8.dp))
+                modifier = Modifier.clickable { onNext() }.padding(6.dp))
             Text(if (repeatMode == Player.REPEAT_MODE_ONE) "↻¹" else "↻",
                 color = if (repeatMode != Player.REPEAT_MODE_OFF) Accent else Muted,
-                style = MaterialTheme.typography.titleLarge, modifier = Modifier.clickable { onRepeat() }.padding(8.dp))
+                style = MaterialTheme.typography.titleLarge, modifier = Modifier.clickable { onRepeat() }.padding(6.dp))
+            Text("☷", color = Accent, style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.clickable { onQueue() }.padding(6.dp))
         }
 
         if (queueVisible) {
