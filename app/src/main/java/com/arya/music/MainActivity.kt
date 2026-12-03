@@ -222,7 +222,7 @@ private fun AryaMusicScreen(context: Context, player: ExoPlayer, hasPermission: 
                             selected.firstOrNull()?.let { playTrack(it, selected) }
                         }.padding(vertical = 14.dp)) {
                             Text(playlist.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-                            Text("\${playlist.second.size} songs", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text("${playlist.second.size} songs", color = Muted, style = MaterialTheme.typography.bodySmall)
                         }
                         HorizontalDivider(color = Panel)
                     }
@@ -230,7 +230,7 @@ private fun AryaMusicScreen(context: Context, player: ExoPlayer, hasPermission: 
             } else {
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (tab == "Favorites") "Liked songs" else "Your library", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text("\${visibleTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    Text("${visibleTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
                 }
                 if (visibleTracks.isEmpty()) {
                     Text(if (tracks.isEmpty()) "No audio files found on this device." else "No matching songs.", color = Muted, modifier = Modifier.padding(top = 28.dp))
@@ -267,7 +267,7 @@ private fun AryaMusicScreen(context: Context, player: ExoPlayer, hasPermission: 
             if (showQueue) {
                 Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Up next · \${queue.size} tracks", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("Up next · ${queue.size} tracks", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         Text("Close", color = Accent, modifier = Modifier.clickable { showQueue = false })
                     }
                     queue.toList().forEachIndexed { index, track ->
@@ -367,7 +367,7 @@ private fun MiniPlayer(
         Slider(
             value = if (duration > 0) position.coerceAtMost(duration).toFloat() else 0f,
             onValueChange = { onSeek(it.toLong()) },
-            valueRange = 0f..\${duration.coerceAtLeast(1L).toFloat()},
+            valueRange = 0f..${duration.coerceAtLeast(1L).toFloat()},
             modifier = Modifier.height(22.dp)
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -382,7 +382,7 @@ private fun scanAudio(context: Context): List<Track> {
     val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION)
     val result = mutableListOf<Track>()
     try {
-        context.contentResolver.query(collection, projection, "\${MediaStore.Audio.Media.IS_MUSIC} != 0", null, "\${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor: Cursor ->
+        context.contentResolver.query(collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor: Cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
             val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
