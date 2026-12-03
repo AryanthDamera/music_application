@@ -141,6 +141,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<String?>(null) }
+    var selectedPlaylist by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
@@ -304,8 +305,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     itemsIndexed(playlists) { _, playlist ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).clickable {
-                                val selected = tracks.filter { it.id in playlist.second }
-                                selected.firstOrNull()?.let { playTrack(it, selected) }
+                                selectedPlaylist = playlist.first
+                                tab = "Playlist detail"
                             }) {
                                 Text(playlist.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                                 Text("${playlist.second.size} songs · tap to play", color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -314,6 +315,39 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                             Text("×", color = Muted, modifier = Modifier.clickable { deleteTarget = playlist.first }.padding(8.dp))
                         }
                         HorizontalDivider(color = Panel)
+                    }
+                }
+            } else if (tab == "Playlist detail" && selectedPlaylist != null) {
+                val playlistIndex = playlists.indexOfFirst { it.first == selectedPlaylist }
+                val playlistTracks = playlists.getOrNull(playlistIndex)?.second?.mapNotNull { id -> tracks.find { it.id == id } } ?: emptyList()
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedPlaylist = null; tab = "Playlists" }.padding(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(selectedPlaylist!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${playlistTracks.size} songs", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text("Play", color = Accent, modifier = Modifier.clickable { playlistTracks.firstOrNull()?.let { playTrack(it, playlistTracks) } }.padding(8.dp))
+                }
+                if (playlistTracks.isEmpty()) {
+                    Text("This playlist is empty. Add songs from your library using the ⋮ action.", color = Muted, modifier = Modifier.padding(vertical = 18.dp))
+                }
+                LazyColumn(Modifier.weight(1f)) {
+                    itemsIndexed(playlistTracks, key = { _, track -> track.id }) { _, track ->
+                        TrackRow(
+                            track = track,
+                            isCurrent = currentTrack?.id == track.id,
+                            isFavorite = track.id in favorites,
+                            onClick = { playTrack(track, playlistTracks) },
+                            onFavorite = { if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id); saveFavorites() },
+                            onQueue = { enqueue(track) },
+                            onPlaylist = {
+                                val index = playlists.indexOfFirst { it.first == selectedPlaylist }
+                                if (index >= 0) {
+                                    playlists[index].second.remove(track.id)
+                                    savePlaylists()
+                                }
+                            }
+                        )
                     }
                 }
             } else if (tab == "Albums") {
@@ -457,6 +491,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     val name = renameText.trim()
                     if (index >= 0 && name.isNotEmpty() && playlists.none { it.first.equals(name, true) && it.first != renameTarget }) {
                         playlists[index] = name to playlists[index].second
+                        if (selectedPlaylist == renameTarget) selectedPlaylist = name
                         savePlaylists()
                     }
                     renameTarget = null
@@ -472,7 +507,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             title = { Text("Delete playlist?") },
             text = { Text("This deletes the playlist only. Your music files remain untouched.") },
             confirmButton = {
-                TextButton(onClick = { playlists.removeAll { it.first == deleteTarget }; savePlaylists(); deleteTarget = null }) { Text("Delete") }
+                TextButton(onClick = { playlists.removeAll { it.first == deleteTarget }; if (selectedPlaylist == deleteTarget) { selectedPlaylist = null; tab = "Playlists" }; savePlaylists(); deleteTarget = null }) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
         )
