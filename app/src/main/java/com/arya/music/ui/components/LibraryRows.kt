@@ -32,7 +32,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
@@ -103,7 +105,7 @@ fun QueueTrackRow(
             positionOffset.snapTo((oldPosition - position) * rowHeightPx.toFloat())
             positionOffset.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f)
+                animationSpec = tween(durationMillis = 240, easing = LinearOutSlowInEasing)
             )
         }
     }
@@ -126,11 +128,13 @@ fun QueueTrackRow(
                         // Keep the drag offset continuous while allowing a row to cross
                         // several neighbours during one long-press gesture. The leftover
                         // distance is retained so fast finger movement is not discarded.
-                        while (verticalOffset >= dragThreshold) {
+                        // Reorder at most one row per pointer event. The previous
+                        // while-loops could process several stale moves in one frame, making
+                        // the dragged song jump ahead of the finger.
+                        if (verticalOffset >= dragThreshold) {
                             latestOnMove(1)
                             verticalOffset -= dragThreshold
-                        }
-                        while (verticalOffset <= -dragThreshold) {
+                        } else if (verticalOffset <= -dragThreshold) {
                             latestOnMove(-1)
                             verticalOffset += dragThreshold
                         }
