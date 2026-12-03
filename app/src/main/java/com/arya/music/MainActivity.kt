@@ -189,7 +189,13 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             if (player.mediaItemCount == 0 && restoredQueue.isNotEmpty()) {
                 val restoreIndex = prefs.getInt("queue_index", 0).coerceIn(0, restoredQueue.lastIndex)
                 val restorePosition = prefs.getLong("queue_position", 0L).coerceAtLeast(0L)
-                player.setMediaItems(restoredQueue.map(::mediaItemFor), restoreIndex, restorePosition)
+                player.setMediaItems(restoredQueue.map { track ->
+                    MediaItem.Builder()
+                        .setMediaId(track.id.toString())
+                        .setUri(track.uri)
+                        .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album).setArtworkUri(track.artworkUri).build())
+                        .build()
+                }, restoreIndex, restorePosition)
                 player.prepare()
             }
             currentTrack = restoredQueue.getOrNull(player.currentMediaItemIndex.coerceAtLeast(0))
@@ -534,6 +540,9 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         Text("Close", color = Accent, modifier = Modifier.clickable { showQueue = false })
                     }
                     Text("Hold and drag to reorder · swipe left to remove", color = Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                    if (queue.isEmpty()) {
+                        Text("Your queue is empty. Add songs from your library to see them here.", color = Muted, modifier = Modifier.padding(vertical = 18.dp))
+                    }
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
                         itemsIndexed(queue, key = { index, _ -> queueKeys[index] }) { index, track ->
                             QueueTrackRow(
