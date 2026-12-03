@@ -22,7 +22,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.animateItem
+import androidx.compose.foundation.lazy.animateItemPlacement
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
@@ -173,10 +173,13 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 .split(",").mapNotNull(String::toLongOrNull)
             val trackById = tracks.associateBy { it.id }
             val restoredQueue = if (player.mediaItemCount > 0) {
-                player.mediaItems.mapNotNull { item ->
+                (0 until player.mediaItemCount).mapNotNull { index ->
+                    val item = player.getMediaItemAt(index)
                     val mediaId = item.mediaId.toLongOrNull()
                     mediaId?.let(trackById::get)
-                        ?: item.localConfiguration?.uri?.let { uri -> tracks.firstOrNull { it.uri == uri } }
+                        ?: item.requestMetadata.mediaUri?.let { uri ->
+                            tracks.firstOrNull { it.uri == uri }
+                        }
                 }
             } else {
                 savedQueueIds.mapNotNull(trackById::get)
@@ -558,7 +561,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                             val absoluteIndex = queueStartIndex + index
                             QueueTrackRow(
                                 itemKey = queueKeys[absoluteIndex],
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier.animateItemPlacement(),
                                 track = track,
                                 isCurrent = false,
                                 onPlay = { if (absoluteIndex < player.mediaItemCount) { player.seekToDefaultPosition(absoluteIndex); player.play() } },
