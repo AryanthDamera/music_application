@@ -527,12 +527,18 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     onPrevious = { player.seekToPreviousMediaItem() },
                     onSeek = { player.seekTo(it) }, onOpen = { showNowPlaying = true })
             }
-            if (showQueue) {
-                Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(12.dp)) {
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+
+    if (showQueue) {
+        Dialog(onDismissRequest = { showQueue = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize(), color = Ink) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Up next · ${upcomingQueue.size} tracks", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("Queue", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         Text(if (shuffleEnabled) "Shuffle on" else "Shuffle", color = if (shuffleEnabled) Accent else Muted,
-                            modifier = Modifier.clickable { player.shuffleModeEnabled = !player.shuffleModeEnabled }.padding(horizontal = 8.dp))
+                            modifier = Modifier.clickable { player.shuffleModeEnabled = !player.shuffleModeEnabled }.padding(8.dp))
                         Text("Clear", color = Muted, modifier = Modifier.clickable {
                             val currentIndex = player.currentMediaItemIndex
                             if (currentIndex >= 0) {
@@ -548,33 +554,46 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                                 currentTrack = null
                             }
                             saveQueue()
-                        }.padding(horizontal = 8.dp))
-                        Text("Close", color = Accent, modifier = Modifier.clickable { showQueue = false })
+                        }.padding(8.dp))
+                        Text("Close", color = Accent, modifier = Modifier.clickable { showQueue = false }.padding(8.dp))
                     }
-                    Text("Hold and drag to reorder · swipe left to remove", color = Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                    Text("Up next · ${upcomingQueue.size} tracks", color = Muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 12.dp))
                     if (upcomingQueue.isEmpty()) {
-                        Text("Your queue is empty. Add songs from your library to see them here.", color = Muted, modifier = Modifier.padding(vertical = 18.dp))
-                    }
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
-                        itemsIndexed(upcomingQueue, key = { index, _ -> queueKeys[queueStartIndex + index] }) { index, track ->
-                            val absoluteIndex = queueStartIndex + index
-                            QueueTrackRow(
-                                itemKey = queueKeys[absoluteIndex],
-                                modifier = Modifier,
-                                track = track,
-                                isCurrent = false,
-                                onPlay = { if (absoluteIndex < player.mediaItemCount) { player.seekToDefaultPosition(absoluteIndex); player.play() } },
-                                onRemove = { removeQueueItem(absoluteIndex) },
-                                onMove = { direction ->
-                                    val destination = (absoluteIndex + direction).coerceIn(queueStartIndex, queue.lastIndex)
-                                    moveQueueItem(absoluteIndex, destination)
-                                }
-                            )
+                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            Text("Your queue is empty. Add songs from your library to see them here.", color = Muted)
+                        }
+                    } else {
+                        LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                            itemsIndexed(upcomingQueue, key = { index, _ -> queueKeys.getOrNull(queueStartIndex + index) ?: index.toLong() }) { index, track ->
+                                val itemKey = queueKeys.getOrNull(queueStartIndex + index) ?: -1L
+                                QueueTrackRow(
+                                    itemKey = itemKey,
+                                    track = track,
+                                    isCurrent = false,
+                                    onPlay = {
+                                        val liveIndex = queueKeys.indexOf(itemKey)
+                                        if (liveIndex >= 0 && liveIndex < player.mediaItemCount) { player.seekToDefaultPosition(liveIndex); player.play() }
+                                    },
+                                    onRemove = {
+                                        val liveIndex = queueKeys.indexOf(itemKey)
+                                        if (liveIndex >= 0 && liveIndex != player.currentMediaItemIndex) removeQueueItem(liveIndex)
+                                    },
+                                    onMove = { direction ->
+                                        val liveIndex = queueKeys.indexOf(itemKey)
+                                        if (liveIndex >= 0) {
+                                            val destination = (liveIndex + direction).coerceIn(queueStartIndex, queue.lastIndex)
+                                            moveQueueItem(liveIndex, destination)
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+        }
+    }
+
         }
     }
 
@@ -588,7 +607,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     onRepeat = { player.repeatMode = when (player.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF } },
                     isFavorite = currentTrack!!.id in favorites,
                     onFavorite = { if (currentTrack!!.id in favorites) favorites.remove(currentTrack!!.id) else favorites.add(currentTrack!!.id); saveFavorites() },
-                    onQueue = { showNowPlaying = false; showQueue = true })
+                    onQueue = { showQueue = true })
             }
         }
     }
