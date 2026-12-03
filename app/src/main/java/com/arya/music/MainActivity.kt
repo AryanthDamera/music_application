@@ -352,9 +352,9 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     val visibleTracks = (if (tab == "Favorites") tracks.filter { it.id in favorites } else tracks)
         .filter { search.isBlank() || it.title.contains(search, true) || it.artist.contains(search, true) || it.album.contains(search, true) }
         .let { if (reverseSort) it.reversed() else it }
-    // Follow Media3's actual traversal order so shuffle and repeat modes display the
-    // same upcoming sequence that the player will use.
-    val upcomingIndices = buildList {
+    // Recalculate from Media3's live timeline whenever needed. Dragging can trigger
+    // several reorder operations before Compose has recomposed the screen.
+    fun calculateUpcomingIndices(): List<Int> = buildList {
         val timeline = player.currentTimeline
         val currentIndex = player.currentMediaItemIndex
         if (currentIndex in queue.indices) {
@@ -366,6 +366,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             }
         }
     }
+    val upcomingIndices = calculateUpcomingIndices()
     val upcomingQueue = upcomingIndices.mapNotNull { queue.getOrNull(it) }
     val upcomingQueueKeys = upcomingIndices.mapNotNull { queueKeys.getOrNull(it) }
 
@@ -693,8 +694,11 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     onMoveQueued = { itemKey, direction ->
                         val liveIndex = queueKeys.indexOf(itemKey)
                         if (liveIndex >= 0) {
-                            val visiblePosition = upcomingIndices.indexOf(liveIndex)
-                            val destination = upcomingIndices.getOrNull(visiblePosition + direction)
+                            // Do not use the composition's possibly stale order here: after
+                            // each move, ask the player for its current next-item traversal.
+                            val liveUpcoming = calculateUpcomingIndices()
+                            val visiblePosition = liveUpcoming.indexOf(liveIndex)
+                            val destination = liveUpcoming.getOrNull(visiblePosition + direction)
                             if (destination != null) moveQueueItem(liveIndex, destination)
                         }
                     },
