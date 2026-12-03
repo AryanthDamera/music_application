@@ -372,6 +372,11 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     val upcomingIndices = calculateUpcomingIndices()
     val upcomingQueue = upcomingIndices.mapNotNull { queue.getOrNull(it) }
     val upcomingQueueKeys = upcomingIndices.mapNotNull { queueKeys.getOrNull(it) }
+    val scrimAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (showNowPlaying && currentTrack != null) 0.58f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 280),
+        label = "playerBackgroundFade"
+    )
 
     Surface(Modifier.fillMaxSize(), color = Ink) {
         Box(
@@ -675,82 +680,111 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         )
                     }
             )
-        }
-    }
 
-    if (showNowPlaying && currentTrack != null) {
-        Dialog(
-            onDismissRequest = { showNowPlaying = false; showQueue = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(Modifier.fillMaxSize(), color = Ink) {
-                NowPlayingScreen(
-                    context = context,
-                    track = currentTrack!!,
-                    playing = playing,
-                    position = position,
-                    duration = duration,
-                    shuffleEnabled = shuffleEnabled,
-                    repeatMode = repeatMode,
-                    queueTracks = upcomingQueue,
-                    queueKeys = upcomingQueueKeys,
-                    queueVisible = showQueue,
-                    onBack = { showNowPlaying = false; showQueue = false },
-                    onToggle = { if (player.isPlaying) player.pause() else player.play() },
-                    onNext = { player.seekToNextMediaItem() },
-                    onPrevious = { player.seekToPreviousMediaItem() },
-                    onSeek = { player.seekTo(it) },
-                    onShuffle = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
-                    onRepeat = { player.repeatMode = when (player.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF } },
-                    isFavorite = currentTrack!!.id in favorites,
-                    onFavorite = { if (currentTrack!!.id in favorites) favorites.remove(currentTrack!!.id) else favorites.add(currentTrack!!.id); saveFavorites() },
-                    onQueue = { showQueue = !showQueue },
-                    onPlayQueued = { itemKey ->
-                        val liveIndex = queueKeys.indexOf(itemKey)
-                        if (liveIndex >= 0 && liveIndex < player.mediaItemCount) {
-                            player.seekToDefaultPosition(liveIndex)
-                            player.play()
-                        }
-                    },
-                    onRemoveQueued = { itemKey ->
-                        val liveIndex = queueKeys.indexOf(itemKey)
-                        if (liveIndex >= 0 && liveIndex != player.currentMediaItemIndex) removeQueueItem(liveIndex)
-                    },
-                    onMoveQueued = { itemKey, direction ->
-                        val liveIndex = queueKeys.indexOf(itemKey)
-                        if (liveIndex >= 0) {
-                            // Do not use the composition's possibly stale order here: after
-                            // each move, ask the player for its current next-item traversal.
-                            val liveUpcoming = calculateUpcomingIndices()
-                            val visiblePosition = liveUpcoming.indexOf(liveIndex)
-                            val destination = liveUpcoming.getOrNull(visiblePosition + direction)
-                            if (destination != null) moveQueueItem(liveIndex, destination)
-                        }
-                    },
-                    sourceTitle = selectedPlaylist ?: "Your library",
-                    onClearQueue = {
-                        val currentIndex = player.currentMediaItemIndex
-                        if (currentIndex in queue.indices) {
-                            val activeTrack = queue[currentIndex]
-                            val activeKey = queueKeys.getOrNull(currentIndex) ?: nextQueueKey++
-                            // Remove items before the active one first (shifting it to index 0),
-                            // then remove everything after it. This works with shuffled order too.
-                            if (currentIndex > 0) player.removeMediaItems(0, currentIndex)
-                            if (player.mediaItemCount > 1) player.removeMediaItems(1, player.mediaItemCount)
-                            queue.clear()
-                            queue.add(activeTrack)
-                            queueKeys.clear()
-                            queueKeys.add(activeKey)
-                            currentTrack = activeTrack
-                        } else {
-                            player.clearMediaItems()
-                            queue.clear()
-                            queueKeys.clear()
-                            currentTrack = null
-                        }
-                        saveQueue()
-                    }
+            if (scrimAlpha > 0.01f) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = scrimAlpha))
                 )
+            }
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showNowPlaying && currentTrack != null,
+                enter = androidx.compose.animation.fadeIn(
+                    animationSpec = androidx.compose.animation.core.tween(260)
+                ) + androidx.compose.animation.slideInVertically(
+                    initialOffsetY = { fullHeight -> fullHeight },
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = 320,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing
+                    )
+                ) + androidx.compose.animation.scaleIn(
+                    initialScale = 0.96f,
+                    animationSpec = androidx.compose.animation.core.tween(320)
+                ),
+                exit = androidx.compose.animation.fadeOut(
+                    animationSpec = androidx.compose.animation.core.tween(220)
+                ) + androidx.compose.animation.slideOutVertically(
+                    targetOffsetY = { fullHeight -> fullHeight },
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = 260,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing
+                    )
+                ) + androidx.compose.animation.scaleOut(
+                    targetScale = 0.96f,
+                    animationSpec = androidx.compose.animation.core.tween(260)
+                ),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Surface(Modifier.fillMaxSize(), color = Ink) {
+                    NowPlayingScreen(
+                        context = context,
+                        track = currentTrack!!,
+                        playing = playing,
+                        position = position,
+                        duration = duration,
+                        shuffleEnabled = shuffleEnabled,
+                        repeatMode = repeatMode,
+                        queueTracks = upcomingQueue,
+                        queueKeys = upcomingQueueKeys,
+                        queueVisible = showQueue,
+                        onBack = { showNowPlaying = false; showQueue = false },
+                        onToggle = { if (player.isPlaying) player.pause() else player.play() },
+                        onNext = { player.seekToNextMediaItem() },
+                        onPrevious = { player.seekToPreviousMediaItem() },
+                        onSeek = { player.seekTo(it) },
+                        onShuffle = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
+                        onRepeat = { player.repeatMode = when (player.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF } },
+                        isFavorite = currentTrack!!.id in favorites,
+                        onFavorite = { if (currentTrack!!.id in favorites) favorites.remove(currentTrack!!.id) else favorites.add(currentTrack!!.id); saveFavorites() },
+                        onQueue = { showQueue = !showQueue },
+                        onPlayQueued = { itemKey ->
+                            val liveIndex = queueKeys.indexOf(itemKey)
+                            if (liveIndex >= 0 && liveIndex < player.mediaItemCount) {
+                                player.seekToDefaultPosition(liveIndex)
+                                player.play()
+                            }
+                        },
+                        onRemoveQueued = { itemKey ->
+                            val liveIndex = queueKeys.indexOf(itemKey)
+                            if (liveIndex >= 0 && liveIndex != player.currentMediaItemIndex) removeQueueItem(liveIndex)
+                        },
+                        onMoveQueued = { itemKey, direction ->
+                            val liveIndex = queueKeys.indexOf(itemKey)
+                            if (liveIndex >= 0) {
+                                // Do not use the composition's possibly stale order here: after
+                                // each move, ask the player for its current next-item traversal.
+                                val liveUpcoming = calculateUpcomingIndices()
+                                val visiblePosition = liveUpcoming.indexOf(liveIndex)
+                                val destination = liveUpcoming.getOrNull(visiblePosition + direction)
+                                if (destination != null) moveQueueItem(liveIndex, destination)
+                            }
+                        },
+                        sourceTitle = selectedPlaylist ?: "Your library",
+                        onClearQueue = {
+                            val currentIndex = player.currentMediaItemIndex
+                            if (currentIndex in queue.indices) {
+                                val activeTrack = queue[currentIndex]
+                                val activeKey = queueKeys.getOrNull(currentIndex) ?: nextQueueKey++
+                                // Remove items before the active one first (shifting it to index 0),
+                                // then remove everything after it. This works with shuffled order too.
+                                if (currentIndex > 0) player.removeMediaItems(0, currentIndex)
+                                if (player.mediaItemCount > 1) player.removeMediaItems(1, player.mediaItemCount)
+                                queue.clear()
+                                queue.add(activeTrack)
+                                queueKeys.clear()
+                                queueKeys.add(activeKey)
+                                currentTrack = activeTrack
+                            } else {
+                                player.clearMediaItems()
+                                queue.clear()
+                                queueKeys.clear()
+                                currentTrack = null
+                            }
+                            saveQueue()
+                        }
+                    )
+                }
             }
         }
     }
