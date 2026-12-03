@@ -1,6 +1,7 @@
 package com.arya.music
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
@@ -30,7 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,22 +47,29 @@ private val Muted = androidx.compose.ui.graphics.Color(0xFF9AA39A)
 data class Track(val id: Long, val title: String, val artist: String, val album: String, val duration: Long, val uri: Uri)
 
 class MainActivity : ComponentActivity() {
-    private lateinit var player: ExoPlayer
+    private var mediaController: MediaController? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var hasAudioPermission = false
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasAudioPermission = granted
         showMusicUi(granted)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        player = ExoPlayer.Builder(this).build()
         val permission = audioPermission()
-        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) {
-            showMusicUi(true)
-        } else {
-            showMusicUi(false)
-            permissionLauncher.launch(permission)
+        hasAudioPermission = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+        val sessionToken = SessionToken(this, ComponentName(this, MusicPlaybackService::class.java))
+        controllerFuture = MediaController.Builder(this, sessionToken).buildAsync().also { future ->
+            future.addListener({
+                mediaController = future.get()
+                showMusicUi(hasAudioPermission)
+            }, ContextCompat.getMainExecutor(this))
         }
+
+        if (!hasAudioPermission) permissionLauncher.launch(permission)
     }
 
     private fun audioPermission(): String =
@@ -67,21 +77,23 @@ class MainActivity : ComponentActivity() {
         else Manifest.permission.READ_EXTERNAL_STORAGE
 
     private fun showMusicUi(granted: Boolean) {
+        val activePlayer = mediaController ?: return
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Accent, onPrimary = Ink, background = Ink, surface = Panel)) {
-                AryaMusicScreen(this, player, granted) { permissionLauncher.launch(audioPermission()) }
+                AryaMusicScreen(this, activePlayer, granted) { permissionLauncher.launch(audioPermission()) }
             }
         }
     }
 
     override fun onDestroy() {
-        player.release()
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        mediaController = null
         super.onDestroy()
     }
 }
 
 @Composable
-private fun AryaMusicScreen(context: Context, player: ExoPlayer, hasPermission: Boolean, onRequestPermission: () -> Unit) {
+private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boolean, onRequestPermission: () -> Unit) {
     val tracks = remember { mutableStateListOf<Track>() }
     val queue = remember { mutableStateListOf<Track>() }
     val favorites = remember { mutableStateListOf<Long>() }
