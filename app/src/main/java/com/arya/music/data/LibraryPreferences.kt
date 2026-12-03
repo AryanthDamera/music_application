@@ -47,6 +47,17 @@ class LibraryPreferences(context: Context) {
     fun loadShuffleEnabled(): Boolean = preferences.getBoolean("shuffle_enabled", false)
     fun loadRepeatMode(): Int = preferences.getInt("repeat_mode", 0)
 
+    fun loadCrossfadeEnabled(): Boolean = preferences.getBoolean("crossfade_enabled", false)
+    fun loadCrossfadeDurationSeconds(): Int =
+        preferences.getInt("crossfade_duration_seconds", 5).coerceIn(1, 12)
+
+    fun saveCrossfadeSettings(enabled: Boolean, durationSeconds: Int) {
+        preferences.edit()
+            .putBoolean("crossfade_enabled", enabled)
+            .putInt("crossfade_duration_seconds", durationSeconds.coerceIn(1, 12))
+            .apply()
+    }
+
     fun savePlaybackModes(shuffleEnabled: Boolean, repeatMode: Int) {
         preferences.edit()
             .putBoolean("shuffle_enabled", shuffleEnabled)
