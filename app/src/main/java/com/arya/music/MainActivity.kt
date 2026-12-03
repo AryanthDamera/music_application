@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
 private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boolean, onRequestPermission: () -> Unit) {
     val snackbarHostState = remember { SnackbarHostState() }
     val screenScope = rememberCoroutineScope()
+    var snackbarJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val tracks = remember { mutableStateListOf<Track>() }
     val queue = remember { mutableStateListOf<Track>() }
     val queueKeys = remember { mutableStateListOf<Long>() }
@@ -298,7 +299,14 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             queueKeys.add(nextQueueKey++)
             player.addMediaItem(player.mediaItemCount, mediaItemFor(track))
             saveQueue()
-            screenScope.launch { snackbarHostState.showSnackbar("Added to queue") }
+            snackbarJob?.cancel()
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarJob = screenScope.launch {
+                snackbarHostState.showSnackbar(
+                    message = "Added to queue",
+                    duration = SnackbarDuration.Short
+                )
+            }
         }
     }
 
@@ -340,7 +348,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     val queueStartIndex = (player.currentMediaItemIndex + 1).coerceIn(0, queue.size)
     val upcomingQueue = queue.drop(queueStartIndex)
 
-    Surface(Modifier.fillMaxSize(), color = Ink) {
+    Box(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize(), color = Ink) {
         Column(
             Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -620,9 +629,14 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             }
             Spacer(Modifier.height(4.dp))
         }
+        }
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 88.dp)
         )
     }
 
