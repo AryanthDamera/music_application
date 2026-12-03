@@ -250,7 +250,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             .apply()
     }
 
-    fun playTrack(track: Track, source: List<Track> = tracks) {
+    fun playTrack(track: Track, source: List<Track> = listOf(track)) {
         val selected = source.ifEmpty { listOf(track) }
         queue.clear()
         queueKeys.clear()
@@ -319,6 +319,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     val visibleTracks = (if (tab == "Favorites") tracks.filter { it.id in favorites } else tracks)
         .filter { search.isBlank() || it.title.contains(search, true) || it.artist.contains(search, true) || it.album.contains(search, true) }
         .let { if (reverseSort) it.reversed() else it }
+    val queueStartIndex = (player.currentMediaItemIndex + 1).coerceIn(0, queue.size)
+    val upcomingQueue = queue.drop(queueStartIndex)
 
     Surface(Modifier.fillMaxSize(), color = Ink) {
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
@@ -504,7 +506,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(visibleTracks, key = { _, track -> track.id }) { _, track ->
                         TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
-                            onClick = { playTrack(track, visibleTracks) },
+                            onClick = { playTrack(track, listOf(track)) },
                             onFavorite = {
                                 if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id)
                                 saveFavorites()
@@ -526,35 +528,44 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             if (showQueue) {
                 Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Queue · ${queue.size} tracks", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("Up next · ${upcomingQueue.size} tracks", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         Text(if (shuffleEnabled) "Shuffle on" else "Shuffle", color = if (shuffleEnabled) Accent else Muted,
                             modifier = Modifier.clickable { player.shuffleModeEnabled = !player.shuffleModeEnabled }.padding(horizontal = 8.dp))
                         Text("Clear", color = Muted, modifier = Modifier.clickable {
-                            player.clearMediaItems()
-                            queue.clear()
-                            queueKeys.clear()
-                            currentTrack = null
+                            val currentIndex = player.currentMediaItemIndex
+                            if (currentIndex >= 0) {
+                                player.removeMediaItems(currentIndex + 1, player.mediaItemCount)
+                                while (queue.size > currentIndex + 1) {
+                                    queue.removeAt(queue.lastIndex)
+                                    queueKeys.removeAt(queueKeys.lastIndex)
+                                }
+                            } else {
+                                player.clearMediaItems()
+                                queue.clear()
+                                queueKeys.clear()
+                                currentTrack = null
+                            }
                             saveQueue()
-                            showQueue = false
                         }.padding(horizontal = 8.dp))
                         Text("Close", color = Accent, modifier = Modifier.clickable { showQueue = false })
                     }
                     Text("Hold and drag to reorder · swipe left to remove", color = Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
-                    if (queue.isEmpty()) {
+                    if (upcomingQueue.isEmpty()) {
                         Text("Your queue is empty. Add songs from your library to see them here.", color = Muted, modifier = Modifier.padding(vertical = 18.dp))
                     }
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
-                        itemsIndexed(queue, key = { index, _ -> queueKeys[index] }) { index, track ->
+                        itemsIndexed(upcomingQueue, key = { index, _ -> queueKeys[queueStartIndex + index] }) { index, track ->
+                            val absoluteIndex = queueStartIndex + index
                             QueueTrackRow(
-                                itemKey = queueKeys[index],
+                                itemKey = queueKeys[absoluteIndex],
                                 modifier = Modifier.animateItem(),
                                 track = track,
-                                isCurrent = index == player.currentMediaItemIndex,
-                                onPlay = { if (index < player.mediaItemCount) { player.seekToDefaultPosition(index); player.play() } },
-                                onRemove = { removeQueueItem(index) },
+                                isCurrent = false,
+                                onPlay = { if (absoluteIndex < player.mediaItemCount) { player.seekToDefaultPosition(absoluteIndex); player.play() } },
+                                onRemove = { removeQueueItem(absoluteIndex) },
                                 onMove = { direction ->
-                                    val destination = (index + direction).coerceIn(0, queue.lastIndex)
-                                    moveQueueItem(index, destination)
+                                    val destination = (absoluteIndex + direction).coerceIn(queueStartIndex, queue.lastIndex)
+                                    moveQueueItem(absoluteIndex, destination)
                                 }
                             )
                         }
