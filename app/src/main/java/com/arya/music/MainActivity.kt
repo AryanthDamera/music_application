@@ -17,6 +17,7 @@ import com.arya.music.ui.components.formatTime
 import com.arya.music.ui.player.MiniPlayer
 import com.arya.music.ui.player.NowPlayingScreen
 import com.arya.music.ui.playlists.PlaylistTrackRow
+import com.arya.music.ui.settings.SettingsScreen
 import com.arya.music.ui.library.AlbumLibraryScreen
 import com.arya.music.ui.library.ArtistLibraryScreen
 import com.arya.music.player.mediaItemFor
@@ -172,6 +173,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     var showNowPlaying by remember { mutableStateOf(false) }
     var shuffleEnabled by remember { mutableStateOf(player.shuffleModeEnabled) }
     var repeatMode by remember { mutableIntStateOf(player.repeatMode) }
+    var crossfadeEnabled by remember { mutableStateOf(libraryPreferences.loadCrossfadeEnabled()) }
+    var crossfadeDurationSeconds by remember { mutableIntStateOf(libraryPreferences.loadCrossfadeDurationSeconds()) }
     var trackToAdd by remember { mutableStateOf<Track?>(null) }
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -390,34 +393,56 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                             "Artists" -> "Your artists"
                             "Favorites" -> "Your liked songs"
                             "Playlists", "Playlist detail" -> "Your playlists"
+                            "Settings" -> "Playback and app preferences"
                             else -> "Your music, offline"
                         },
                         color = Muted,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
-                Text("♫", color = Accent, style = MaterialTheme.typography.headlineMedium)
-            }
-            Spacer(Modifier.height(14.dp))
-            OutlinedTextField(
-                value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
-                singleLine = true, placeholder = { Text("Search songs, artists, albums…", color = Muted) },
-                shape = RoundedCornerShape(18.dp)
-            )
-            Row(
-                Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
                 Text(
-                    if (reverseSort) "Sort: Z–A" else "Sort: A–Z",
-                    color = Muted,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.clickable { reverseSort = !reverseSort }.padding(horizontal = 10.dp, vertical = 6.dp)
+                    "⚙",
+                    color = Accent,
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.clickable { tab = "Settings" }.padding(6.dp)
                 )
             }
+            Spacer(Modifier.height(14.dp))
+            if (tab != "Settings") {
+                OutlinedTextField(
+                    value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
+                    singleLine = true, placeholder = { Text("Search songs, artists, albums…", color = Muted) },
+                    shape = RoundedCornerShape(18.dp)
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (reverseSort) "Sort: Z–A" else "Sort: A–Z",
+                        color = Muted,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.clickable { reverseSort = !reverseSort }.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
 
-            if (!hasPermission) {
+            if (tab == "Settings") {
+                SettingsScreen(
+                    crossfadeEnabled = crossfadeEnabled,
+                    crossfadeDurationSeconds = crossfadeDurationSeconds,
+                    onCrossfadeEnabledChange = { enabled ->
+                        crossfadeEnabled = enabled
+                        libraryPreferences.saveCrossfadeSettings(enabled, crossfadeDurationSeconds)
+                    },
+                    onCrossfadeDurationChange = { seconds ->
+                        crossfadeDurationSeconds = seconds
+                        libraryPreferences.saveCrossfadeSettings(crossfadeEnabled, seconds)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            } else if (!hasPermission) {
                 Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Arya Music needs access to audio files.", color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(12.dp))
