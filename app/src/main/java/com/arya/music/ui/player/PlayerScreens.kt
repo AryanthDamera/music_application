@@ -119,10 +119,9 @@ fun NowPlayingScreen(
 ) {
     val scrollState = rememberScrollState()
     var verticalDrag by remember { mutableFloatStateOf(0f) }
-    var menuExpanded by remember { mutableStateOf(false) }
     val dismissThreshold = with(LocalDensity.current) { 120.dp.toPx() }
 
-    val swipeDownConnection = remember(scrollState, dismissThreshold) {
+    val swipeDownConnection = remember(scrollState, dismissThreshold, onBack) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (scrollState.value == 0 && available.y > 0f) {
@@ -136,6 +135,21 @@ fun NowPlayingScreen(
                 }
                 return Offset.Zero
             }
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                // At the top edge the content cannot scroll farther down. Use that
+                // unconsumed movement to pull the entire player down instead.
+                if (scrollState.value == 0 && available.y > 0f) {
+                    val resisted = available.y * 0.72f
+                    verticalDrag = (verticalDrag + resisted).coerceAtLeast(0f)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
             override suspend fun onPreFling(available: Velocity): Velocity {
                 val drag = verticalDrag
                 if (drag > 0f) {
@@ -178,21 +192,7 @@ fun NowPlayingScreen(
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Box {
-                    Text("⋮", color = androidx.compose.ui.graphics.Color.White,
-                        style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.clickable { menuExpanded = true }.padding(start = 14.dp))
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text(if (queueVisible) "Hide queue" else "Show queue") },
-                            onClick = { menuExpanded = false; onQueue() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Close player") },
-                            onClick = { menuExpanded = false; onBack() }
-                        )
-                    }
-                }
+                Spacer(Modifier.width(38.dp))
             }
 
             Spacer(Modifier.height(48.dp))
@@ -254,7 +254,27 @@ fun NowPlayingScreen(
                     modifier = Modifier.clickable { onRepeat() }.padding(4.dp))
             }
 
-            Spacer(Modifier.height(34.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "☷",
+                    color = if (queueVisible) androidx.compose.ui.graphics.Color.White
+                        else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.82f),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.clickable { onQueue() }.padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+                Text(
+                    "Queue",
+                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.clickable { onQueue() }.padding(end = 4.dp, top = 6.dp, bottom = 6.dp)
+                )
+            }
+
+            Spacer(Modifier.height(22.dp))
             if (queueVisible) {
                 HorizontalDivider(color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f))
                 Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
