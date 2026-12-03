@@ -120,6 +120,8 @@ class MainActivity : ComponentActivity() {
 private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boolean, onRequestPermission: () -> Unit) {
     val tracks = remember { mutableStateListOf<Track>() }
     val queue = remember { mutableStateListOf<Track>() }
+    val queueKeys = remember { mutableStateListOf<Long>() }
+    var nextQueueKey by remember { mutableLongStateOf(1L) }
     val favorites = remember { mutableStateListOf<Long>() }
     val playlists = remember { mutableStateListOf<Pair<String, MutableList<Long>>>() }
     var currentTrack by remember { mutableStateOf<Track?>(null) }
@@ -198,7 +200,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     fun playTrack(track: Track, source: List<Track> = tracks) {
         val selected = source.ifEmpty { listOf(track) }
         queue.clear()
-        queue.addAll(selected)
+        queueKeys.clear()
+        selected.forEach { item -> queue.add(item); queueKeys.add(nextQueueKey++) }
         val start = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         player.setMediaItems(queue.map { trackItem ->
             MediaItem.Builder()
@@ -224,6 +227,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             playTrack(track, listOf(track))
         } else {
             queue.add(track)
+            queueKeys.add(nextQueueKey++)
             player.addMediaItem(player.mediaItemCount, mediaItemFor(track))
         }
     }
@@ -233,6 +237,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         player.moveMediaItem(from, to)
         val moved = queue.removeAt(from)
         queue.add(to, moved)
+        val movedKey = queueKeys.removeAt(from)
+        queueKeys.add(to, movedKey)
     }
 
     fun removeQueueItem(index: Int) {
@@ -240,6 +246,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         val removingCurrent = index == player.currentMediaItemIndex
         player.removeMediaItem(index)
         queue.removeAt(index)
+        queueKeys.removeAt(index)
         if (queue.isEmpty()) {
             currentTrack = null
             playing = false
@@ -377,13 +384,14 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Up next · ${queue.size} tracks", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text("Clear", color = Muted, modifier = Modifier.clickable { player.clearMediaItems(); queue.clear(); currentTrack = null; showQueue = false }.padding(horizontal = 8.dp))
+                        Text("Clear", color = Muted, modifier = Modifier.clickable { player.clearMediaItems(); queue.clear(); queueKeys.clear(); currentTrack = null; showQueue = false }.padding(horizontal = 8.dp))
                         Text("Close", color = Accent, modifier = Modifier.clickable { showQueue = false })
                     }
                     Text("Hold and drag to reorder · swipe left to remove", color = Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
-                        itemsIndexed(queue) { index, track ->
+                        itemsIndexed(queue, key = { index, _ -> queueKeys[index] }) { index, track ->
                             QueueTrackRow(
+                                itemKey = queueKeys[index],
                                 track = track,
                                 isCurrent = index == player.currentMediaItemIndex,
                                 onPlay = { if (index < player.mediaItemCount) { player.seekToDefaultPosition(index); player.play() } },
@@ -493,6 +501,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
 
 @Composable
 private fun QueueTrackRow(
+    itemKey: Long,
     track: Track,
     isCurrent: Boolean,
     onPlay: () -> Unit,
@@ -503,12 +512,12 @@ private fun QueueTrackRow(
     val dragThreshold = with(density) { 58.dp.toPx() }
     val latestOnMove by rememberUpdatedState(onMove)
     val latestOnRemove by rememberUpdatedState(onRemove)
-    var verticalDrag by remember(track.id) { mutableFloatStateOf(0f) }
-    var horizontalDrag by remember(track.id) { mutableFloatStateOf(0f) }
+    var verticalDrag by remember(itemKey) { mutableFloatStateOf(0f) }
+    var horizontalDrag by remember(itemKey) { mutableFloatStateOf(0f) }
     Row(
         Modifier
             .fillMaxWidth()
-            .pointerInput(track.id) {
+            .pointerInput(itemKey) {
                 detectDragGesturesAfterLongPress(
                     onDragStart = { verticalDrag = 0f },
                     onDrag = { change, amount ->
@@ -526,7 +535,7 @@ private fun QueueTrackRow(
                     onDragCancel = { verticalDrag = 0f }
                 )
             }
-            .pointerInput(track.id) {
+            .pointerInput(itemKey) {
                 detectHorizontalDragGestures(
                     onHorizontalDrag = { change, amount ->
                         change.consume()
