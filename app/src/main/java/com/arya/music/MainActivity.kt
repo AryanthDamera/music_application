@@ -602,7 +602,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         }
     }
 
-    if (showNowPlaying && currentTrack != null) {
+    if (showNowPlaying && currentTrack != null && !showQueue) {
         Dialog(onDismissRequest = { showNowPlaying = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxSize(), color = Ink) {
                 NowPlayingScreen(context, currentTrack!!, playing, position, duration, shuffleEnabled, repeatMode,
