@@ -349,7 +349,10 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     val upcomingQueue = queue.drop(queueStartIndex)
 
     Surface(Modifier.fillMaxSize(), color = Ink) {
-        Box(Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.BottomCenter
+        ) {
             Column(
             Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -632,7 +635,6 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 88.dp)
