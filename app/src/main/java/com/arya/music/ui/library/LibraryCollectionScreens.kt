@@ -27,6 +27,7 @@ import com.arya.music.ui.theme.Panel
 fun AlbumLibraryScreen(
     context: Context,
     tracks: List<Track>,
+    modifier: Modifier = Modifier,
     onAlbumSelected: (String) -> Unit,
     onPlayAlbum: (List<Track>) -> Unit
 ) {
@@ -36,7 +37,7 @@ fun AlbumLibraryScreen(
         .values
         .map { groupedTracks -> (groupedTracks.first().album.trim().ifBlank { "Unknown album" }) to groupedTracks }
         .sortedBy { it.first.lowercase() }
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(modifier) {
         itemsIndexed(albums, key = { _, item -> libraryGroupKey(item.first) }) { _, item ->
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 5.dp)
@@ -60,6 +61,7 @@ fun AlbumLibraryScreen(
 @Composable
 fun ArtistLibraryScreen(
     tracks: List<Track>,
+    modifier: Modifier = Modifier,
     onArtistSelected: (String) -> Unit,
     onPlayArtist: (List<Track>) -> Unit
 ) {
@@ -69,7 +71,7 @@ fun ArtistLibraryScreen(
         .values
         .map { groupedTracks -> (groupedTracks.first().artist.trim().ifBlank { "Unknown artist" }) to groupedTracks }
         .sortedBy { it.first.lowercase() }
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(modifier) {
         itemsIndexed(artists, key = { _, item -> libraryGroupKey(item.first) }) { _, item ->
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 5.dp)
