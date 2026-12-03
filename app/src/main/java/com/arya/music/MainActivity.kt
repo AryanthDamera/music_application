@@ -192,6 +192,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             // Restore the last saved queue. On a fresh install this list is empty.
             val savedQueueIds = libraryPreferences.loadQueueIds()
             val trackById = tracks.associateBy { it.id }
+            val activeMediaId = player.currentMediaItem?.mediaId?.toLongOrNull()
+            val wasPlayingBeforeRepair = player.isPlaying
             val restoredQueue = if (player.mediaItemCount > 0) {
                 (0 until player.mediaItemCount).mapNotNull { index ->
                     val item = player.getMediaItemAt(index)
@@ -214,8 +216,24 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 val restorePosition = libraryPreferences.loadQueuePosition().coerceAtLeast(0L)
                 player.setMediaItems(restoredQueue.map(::mediaItemFor), restoreIndex, restorePosition)
                 player.prepare()
+            } else if (player.mediaItemCount > 0 && restoredQueue.isNotEmpty() &&
+                restoredQueue.size != player.mediaItemCount
+            ) {
+                // Drop files removed from the device without leaving the UI queue out of sync
+                // with the Media3 timeline. Preserve the active track when it still exists.
+                val repairedIndex = restoredQueue.indexOfFirst { it.id == activeMediaId }
+                    .takeIf { it >= 0 } ?: 0
+                val repairedPosition = if (restoredQueue.any { it.id == activeMediaId }) {
+                    player.currentPosition.coerceAtLeast(0L)
+                } else 0L
+                player.setMediaItems(restoredQueue.map(::mediaItemFor), repairedIndex, repairedPosition)
+                player.prepare()
+                if (wasPlayingBeforeRepair) player.play()
             }
             currentTrack = if (player.currentMediaItemIndex >= 0) restoredQueue.getOrNull(player.currentMediaItemIndex) else null
+            if (restoredQueue.isNotEmpty()) {
+                libraryPreferences.saveQueue(queue.map { it.id }, player.currentMediaItemIndex, player.currentPosition)
+            }
         }
     }
 
