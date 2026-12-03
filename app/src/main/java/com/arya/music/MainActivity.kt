@@ -331,31 +331,46 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     val upcomingQueue = queue.drop(queueStartIndex)
 
     Surface(Modifier.fillMaxSize(), color = Ink) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-            Spacer(Modifier.height(22.dp))
+        Column(
+            Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 18.dp)
+        ) {
+            Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("ARYA", color = Accent, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge)
-                    Text("Music", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineLarge)
+                    Text("ARYA MUSIC", color = Accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        when (tab) {
+                            "Albums" -> "Your albums"
+                            "Artists" -> "Your artists"
+                            "Favorites" -> "Your liked songs"
+                            "Playlists", "Playlist detail" -> "Your playlists"
+                            else -> "Your music, offline"
+                        },
+                        color = Muted,
+                        style = MaterialTheme.typography.labelMedium
+                    )
                 }
-                Text("♫", color = Accent, style = MaterialTheme.typography.headlineLarge)
+                Text("♫", color = Accent, style = MaterialTheme.typography.headlineMedium)
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
             OutlinedTextField(
                 value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
                 singleLine = true, placeholder = { Text("Search songs, artists, albums…", color = Muted) },
                 shape = RoundedCornerShape(18.dp)
             )
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf("Songs", "Albums", "Artists", "Favorites", "Playlists").forEach { label ->
-                    Button(onClick = { tab = label }, colors = ButtonDefaults.buttonColors(
-                        containerColor = if (tab == label) Accent else Panel,
-                        contentColor = if (tab == label) Ink else MaterialTheme.colorScheme.onSurface
-                    )) { Text(label) }
-                }
-                Spacer(Modifier.weight(1f))
-                Text("⇅", color = Accent, modifier = Modifier.clickable { reverseSort = !reverseSort }.padding(8.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (reverseSort) "Sort: Z–A" else "Sort: A–Z",
+                    color = Muted,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.clickable { reverseSort = !reverseSort }.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
             }
 
             if (!hasPermission) {
@@ -526,14 +541,52 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             }
 
             currentTrack?.let { track ->
-                MiniPlayer(track, playing, position, duration,
+                MiniPlayer(context, track, playing, position, duration,
                     onQueue = { showQueue = !showQueue },
                     onToggle = { if (player.isPlaying) player.pause() else player.play() },
                     onNext = { player.seekToNextMediaItem() },
                     onPrevious = { player.seekToPreviousMediaItem() },
                     onSeek = { player.seekTo(it) }, onOpen = { showNowPlaying = true })
             }
-            Spacer(Modifier.height(10.dp))
+            NavigationBar(
+                containerColor = Panel,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 0.dp,
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                val destinations = listOf(
+                    Triple("Songs", "⌂", "Home"),
+                    Triple("Albums", "▦", "Albums"),
+                    Triple("Artists", "♬", "Artists"),
+                    Triple("Favorites", "♥", "Liked"),
+                    Triple("Playlists", "☷", "Playlists")
+                )
+                destinations.forEach { (destination, symbol, label) ->
+                    val selected = tab == destination ||
+                        (destination == "Playlists" && tab == "Playlist detail") ||
+                        (destination == "Albums" && tab == "Album detail") ||
+                        (destination == "Artists" && tab == "Artist detail")
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            tab = destination
+                            if (destination != "Playlists") selectedPlaylist = null
+                            if (destination != "Albums") selectedAlbum = null
+                            if (destination != "Artists") selectedArtist = null
+                        },
+                        icon = { Text(symbol, style = MaterialTheme.typography.titleLarge) },
+                        label = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Accent,
+                            selectedTextColor = Accent,
+                            indicatorColor = Ink,
+                            unselectedIconColor = Muted,
+                            unselectedTextColor = Muted
+                        )
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
         }
     }
 
@@ -944,14 +997,12 @@ private fun TrackRow(
 
 @Composable
 private fun MiniPlayer(
-    track: Track, playing: Boolean, position: Long, duration: Long,
+    context: Context, track: Track, playing: Boolean, position: Long, duration: Long,
     onQueue: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit, onOpen: () -> Unit
 ) {
     Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).clickable { onOpen() }.padding(horizontal = 12.dp, vertical = 9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).background(Ink, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                Text("♫", color = Accent, style = MaterialTheme.typography.titleLarge)
-            }
+            AlbumArtwork(context, track.artworkUri, Modifier.size(44.dp).background(Ink, RoundedCornerShape(10.dp)))
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
