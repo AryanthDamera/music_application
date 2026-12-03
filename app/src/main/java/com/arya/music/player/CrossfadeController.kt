@@ -5,6 +5,9 @@ import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.PI
 
 /**
  * Mixes the current and next local track using a second ExoPlayer.
@@ -29,6 +32,7 @@ class CrossfadeController(
 
     private var sourceIndex = Player.INDEX_UNSET
     private var targetIndex = Player.INDEX_UNSET
+    private var targetMediaId: String? = null
     private var fadeStartPosition = 0L
     private var fadeDurationMs = 0L
     private var isPreparing = false
@@ -64,8 +68,7 @@ class CrossfadeController(
         }
 
         if (isPreparing) {
-            if (primary.currentMediaItemIndex != sourceIndex ||
-                primary.nextMediaItemIndex != targetIndex ||
+            if (!isTargetStillNext() ||
                 primary.currentPosition >= primary.duration.coerceAtLeast(0L)
             ) {
                 cancelFade()
@@ -93,6 +96,7 @@ class CrossfadeController(
         if (nextIndex !in 0 until primary.mediaItemCount) return
         sourceIndex = currentIndex
         targetIndex = nextIndex
+        targetMediaId = primary.getMediaItemAt(nextIndex).mediaId
         isPreparing = true
         secondary.volume = 0f
         secondary.setMediaItem(primary.getMediaItemAt(nextIndex))
@@ -100,9 +104,7 @@ class CrossfadeController(
     }
 
     private fun beginFade(configuredDuration: Long) {
-        if (!isPreparing || primary.currentMediaItemIndex != sourceIndex ||
-            primary.nextMediaItemIndex != targetIndex
-        ) {
+        if (!isPreparing || !isTargetStillNext()) {
             cancelFade()
             return
         }
@@ -122,9 +124,7 @@ class CrossfadeController(
     }
 
     private fun updateFade() {
-        if (primary.currentMediaItemIndex != sourceIndex ||
-            primary.nextMediaItemIndex != targetIndex
-        ) {
+        if (!isTargetStillNext()) {
             cancelFade()
             return
         }
@@ -137,8 +137,9 @@ class CrossfadeController(
 
         val elapsed = (primary.currentPosition - fadeStartPosition).coerceAtLeast(0L)
         val progress = (elapsed.toFloat() / fadeDurationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-        primary.volume = 1f - progress
-        secondary.volume = progress
+        // Equal-power curves avoid a perceived loudness dip in the middle.
+        primary.volume = cos(progress * PI / 2.0).toFloat()
+        secondary.volume = sin(progress * PI / 2.0).toFloat()
 
         if (progress >= 1f) finishFade()
     }
@@ -171,9 +172,18 @@ class CrossfadeController(
         resetIndices()
     }
 
+    private fun isTargetStillNext(): Boolean {
+        if (primary.currentMediaItemIndex != sourceIndex ||
+            primary.nextMediaItemIndex != targetIndex ||
+            targetIndex !in 0 until primary.mediaItemCount
+        ) return false
+        return primary.getMediaItemAt(targetIndex).mediaId == targetMediaId
+    }
+
     private fun resetIndices() {
         sourceIndex = Player.INDEX_UNSET
         targetIndex = Player.INDEX_UNSET
+        targetMediaId = null
         fadeStartPosition = 0L
         fadeDurationMs = 0L
     }
