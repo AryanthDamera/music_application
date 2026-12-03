@@ -7,7 +7,7 @@ Offline-first Android local music player built with Kotlin, Jetpack Compose and 
 - Play local audio using Media3 ExoPlayer.
 - Search by track title, artist and album.
 - Browse albums with artwork and browse artist collections.
-- Manage playlists: create, rename, delete, and choose which playlist receives a track.
+- Manage playlists: create, rename, delete, open playlist details, and remove individual tracks.
 - Manage the playback queue: long-press and drag tracks vertically to reorder, swipe left to remove, tap to play, and clear the queue.
 - Swipe right on a library track to append it to the end of the queue.
 - Previous, play/pause, next and seek controls.
@@ -17,6 +17,6 @@ Offline-first Android local music player built with Kotlin, Jetpack Compose and 
 - Dark Compose UI.
 
 ## Current limitations
-This is an active development build, not a finished Spotify replacement. Remaining work includes deeper playlist editing (reordering tracks and removing individual tracks from a playlist), a full album/artist detail experience, equalizer, sleep timer, backup/restore, accessibility polish, automated tests and performance verification.
+This is an active development build, not a finished Spotify replacement. Remaining work includes playlist track reordering, full album/artist detail pages, equalizer, sleep timer, backup/restore, accessibility polish, automated tests and performance verification.
 
 The latest source changes have been committed to the development branch but have not yet been Gradle-built or verified on a physical Android device.
