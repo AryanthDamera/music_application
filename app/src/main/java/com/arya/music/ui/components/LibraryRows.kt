@@ -108,10 +108,11 @@ fun QueueTrackRow(
                         // Keep the drag offset continuous while allowing a row to cross
                         // several neighbours during one long-press gesture. The leftover
                         // distance is retained so fast finger movement is not discarded.
-                        if (verticalOffset >= dragThreshold) {
+                        while (verticalOffset >= dragThreshold) {
                             latestOnMove(1)
                             verticalOffset -= dragThreshold
-                        } else if (verticalOffset <= -dragThreshold) {
+                        }
+                        while (verticalOffset <= -dragThreshold) {
                             latestOnMove(-1)
                             verticalOffset += dragThreshold
                         }
