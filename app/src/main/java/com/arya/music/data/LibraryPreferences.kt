@@ -44,6 +44,16 @@ class LibraryPreferences(context: Context) {
             .split(",")
             .mapNotNull(String::toLongOrNull)
 
+    fun loadShuffleEnabled(): Boolean = preferences.getBoolean("shuffle_enabled", false)
+    fun loadRepeatMode(): Int = preferences.getInt("repeat_mode", 0)
+
+    fun savePlaybackModes(shuffleEnabled: Boolean, repeatMode: Int) {
+        preferences.edit()
+            .putBoolean("shuffle_enabled", shuffleEnabled)
+            .putInt("repeat_mode", repeatMode)
+            .apply()
+    }
+
     fun loadQueueIndex(): Int = preferences.getInt("queue_index", 0)
     fun loadQueuePosition(): Long = preferences.getLong("queue_position", 0L)
 
