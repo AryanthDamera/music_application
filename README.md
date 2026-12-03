@@ -6,10 +6,13 @@ Offline-first Android local music player built with Kotlin, Jetpack Compose and 
 - Scan device audio through MediaStore with runtime permission handling.
 - Play local audio using Media3 ExoPlayer.
 - Search by track title, artist and album.
+- Browse albums with artwork and browse artist collections.
+- Manage playlists: create, rename, delete, and choose which playlist receives a track.
+- Manage the playback queue: play a queued track, reorder tracks, remove tracks, and clear the queue.
 - Previous, play/pause, next and seek controls.
 - Upcoming queue display, remove queued tracks, and swipe right on a track to enqueue it.
 - Favorites persisted locally.
-- Create playlists and persist playlist membership locally. Swipe left on a track (or use the overflow action) to add it to the first playlist.
+- Create playlists and persist playlist membership locally. Add tracks to a selected playlist.
 - Dark Compose UI.
 
 ## Current limitations
