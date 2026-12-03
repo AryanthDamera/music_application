@@ -686,39 +686,45 @@ private fun QueueTrackRow(
     val latestOnMove by rememberUpdatedState(onMove)
     val latestOnRemove by rememberUpdatedState(onRemove)
     val scope = rememberCoroutineScope()
-    val verticalOffset = remember(itemKey) { Animatable(0f) }
-    val horizontalOffset = remember(itemKey) { Animatable(0f) }
+    var verticalOffset by remember(itemKey) { mutableFloatStateOf(0f) }
+    var horizontalOffset by remember(itemKey) { mutableFloatStateOf(0f) }
     var isDragging by remember(itemKey) { mutableStateOf(false) }
     Row(
         modifier
             .fillMaxWidth()
             .graphicsLayer {
-                translationY = verticalOffset.value
-                translationX = horizontalOffset.value
+                translationY = verticalOffset
+                translationX = horizontalOffset
                 shadowElevation = if (isDragging) 12f else 0f
             }
             .zIndex(if (isDragging) 1f else 0f)
             .pointerInput(itemKey) {
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { isDragging = true },
+                    onDragStart = { isDragging = true; verticalOffset = 0f },
                     onDrag = { change, amount ->
                         change.consume()
-                        verticalOffset.snapTo(verticalOffset.value + amount.y)
-                        if (verticalOffset.value >= dragThreshold) {
+                        verticalOffset += amount.y
+                        if (verticalOffset >= dragThreshold) {
                             latestOnMove(1)
-                            verticalOffset.snapTo(verticalOffset.value - dragThreshold)
-                        } else if (verticalOffset.value <= -dragThreshold) {
+                            verticalOffset -= dragThreshold
+                        } else if (verticalOffset <= -dragThreshold) {
                             latestOnMove(-1)
-                            verticalOffset.snapTo(verticalOffset.value + dragThreshold)
+                            verticalOffset += dragThreshold
                         }
                     },
                     onDragEnd = {
                         isDragging = false
-                        scope.launch { verticalOffset.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
+                        scope.launch {
+                            Animatable(verticalOffset).animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) {
+                                verticalOffset = value
+                            }
+                        }
                     },
                     onDragCancel = {
                         isDragging = false
-                        scope.launch { verticalOffset.animateTo(0f, spring()) }
+                        scope.launch {
+                            Animatable(verticalOffset).animateTo(0f, spring()) { verticalOffset = value }
+                        }
                     }
                 )
             }
@@ -726,19 +732,29 @@ private fun QueueTrackRow(
                 detectHorizontalDragGestures(
                     onHorizontalDrag = { change, amount ->
                         change.consume()
-                        horizontalOffset.snapTo(horizontalOffset.value + amount)
+                        horizontalOffset += amount
                     },
                     onDragEnd = {
-                        if (horizontalOffset.value < -horizontalRemoveThreshold) {
+                        if (horizontalOffset < -horizontalRemoveThreshold) {
                             scope.launch {
-                                horizontalOffset.animateTo(-size.width.toFloat(), spring(dampingRatio = 0.82f, stiffness = 500f))
+                                Animatable(horizontalOffset).animateTo(-size.width.toFloat(), spring(dampingRatio = 0.82f, stiffness = 500f)) {
+                                    horizontalOffset = value
+                                }
                                 latestOnRemove()
                             }
                         } else {
-                            scope.launch { horizontalOffset.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
+                            scope.launch {
+                                Animatable(horizontalOffset).animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) {
+                                    horizontalOffset = value
+                                }
+                            }
                         }
                     },
-                    onDragCancel = { scope.launch { horizontalOffset.animateTo(0f, spring()) } }
+                    onDragCancel = {
+                        scope.launch {
+                            Animatable(horizontalOffset).animateTo(0f, spring()) { horizontalOffset = value }
+                        }
+                    }
                 )
             }
             .padding(vertical = 8.dp),
