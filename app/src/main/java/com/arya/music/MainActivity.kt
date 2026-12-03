@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -167,7 +168,12 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         queue.clear()
         queue.addAll(selected)
         val start = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-        player.setMediaItems(queue.map { MediaItem.fromUri(it.uri) }, start, 0L)
+        player.setMediaItems(queue.map { trackItem ->
+            MediaItem.Builder()
+                .setUri(trackItem.uri)
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(trackItem.title).setArtist(trackItem.artist).build())
+                .build()
+        }, start, 0L)
         player.prepare()
         player.play()
         currentTrack = track
@@ -180,7 +186,10 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         } else {
             val index = (player.currentMediaItemIndex + 1).coerceAtMost(queue.size)
             queue.add(index, track)
-            player.addMediaItem(index, MediaItem.fromUri(track.uri))
+            player.addMediaItem(index, MediaItem.Builder()
+                .setUri(track.uri)
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).build())
+                .build())
         }
     }
 
