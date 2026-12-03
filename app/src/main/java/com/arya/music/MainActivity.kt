@@ -324,7 +324,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         // live index immediately before touching ExoPlayer to avoid stale swipe callbacks.
         val currentIndex = player.currentMediaItemIndex
         if (index !in queue.indices || index !in 0 until player.mediaItemCount) return
-        if (currentIndex >= 0 && index <= currentIndex) return
+        if (currentIndex >= 0 && index == currentIndex) return
         if (queue.size != player.mediaItemCount || queueKeys.size != queue.size) return
 
         runCatching {
@@ -344,8 +344,22 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     val visibleTracks = (if (tab == "Favorites") tracks.filter { it.id in favorites } else tracks)
         .filter { search.isBlank() || it.title.contains(search, true) || it.artist.contains(search, true) || it.album.contains(search, true) }
         .let { if (reverseSort) it.reversed() else it }
-    val queueStartIndex = (player.currentMediaItemIndex + 1).coerceIn(0, queue.size)
-    val upcomingQueue = queue.drop(queueStartIndex)
+    // Follow Media3's actual traversal order so shuffle and repeat modes display the
+    // same upcoming sequence that the player will use.
+    val upcomingIndices = buildList {
+        val timeline = player.currentTimeline
+        val currentIndex = player.currentMediaItemIndex
+        if (currentIndex in queue.indices) {
+            val visited = mutableSetOf(currentIndex)
+            var nextIndex = timeline.getNextWindowIndex(currentIndex, player.repeatMode, player.shuffleModeEnabled)
+            while (nextIndex != -1 && nextIndex in queue.indices && visited.add(nextIndex)) {
+                add(nextIndex)
+                nextIndex = timeline.getNextWindowIndex(nextIndex, player.repeatMode, player.shuffleModeEnabled)
+            }
+        }
+    }
+    val upcomingQueue = upcomingIndices.mapNotNull { queue.getOrNull(it) }
+    val upcomingQueueKeys = upcomingIndices.mapNotNull { queueKeys.getOrNull(it) }
 
     Surface(Modifier.fillMaxSize(), color = Ink) {
         Box(
@@ -645,7 +659,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     shuffleEnabled = shuffleEnabled,
                     repeatMode = repeatMode,
                     queueTracks = upcomingQueue,
-                    queueKeys = queueKeys.drop(queueStartIndex),
+                    queueKeys = upcomingQueueKeys,
                     queueVisible = showQueue,
                     onBack = { showNowPlaying = false; showQueue = false },
                     onToggle = { if (player.isPlaying) player.pause() else player.play() },
@@ -671,18 +685,25 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     onMoveQueued = { itemKey, direction ->
                         val liveIndex = queueKeys.indexOf(itemKey)
                         if (liveIndex >= 0) {
-                            val destination = (liveIndex + direction).coerceIn(queueStartIndex, queue.lastIndex)
-                            moveQueueItem(liveIndex, destination)
+                            val visiblePosition = upcomingIndices.indexOf(liveIndex)
+                            val destination = upcomingIndices.getOrNull(visiblePosition + direction)
+                            if (destination != null) moveQueueItem(liveIndex, destination)
                         }
                     },
                     onClearQueue = {
                         val currentIndex = player.currentMediaItemIndex
-                        if (currentIndex >= 0) {
-                            player.removeMediaItems(currentIndex + 1, player.mediaItemCount)
-                            while (queue.size > currentIndex + 1) {
-                                queue.removeAt(queue.lastIndex)
-                                queueKeys.removeAt(queueKeys.lastIndex)
-                            }
+                        if (currentIndex in queue.indices) {
+                            val activeTrack = queue[currentIndex]
+                            val activeKey = queueKeys.getOrNull(currentIndex) ?: nextQueueKey++
+                            // Remove items before the active one first (shifting it to index 0),
+                            // then remove everything after it. This works with shuffled order too.
+                            if (currentIndex > 0) player.removeMediaItems(0, currentIndex)
+                            if (player.mediaItemCount > 1) player.removeMediaItems(1, player.mediaItemCount)
+                            queue.clear()
+                            queue.add(activeTrack)
+                            queueKeys.clear()
+                            queueKeys.add(activeKey)
+                            currentTrack = activeTrack
                         } else {
                             player.clearMediaItems()
                             queue.clear()
