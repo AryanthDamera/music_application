@@ -46,6 +46,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import kotlin.math.abs
 
 private val Ink = androidx.compose.ui.graphics.Color(0xFF090B0A)
 private val Panel = androidx.compose.ui.graphics.Color(0xFF171B18)
@@ -425,10 +426,10 @@ private fun MiniPlayer(
             Text("▶|", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.clickable { onNext() }.padding(6.dp))
             Text("☷", color = Accent, modifier = Modifier.clickable { onQueue() }.padding(6.dp))
         }
-        Slider(
-            value = if (duration > 0) position.coerceAtMost(duration).toFloat() else 0f,
-            onValueChange = { onSeek(it.toLong()) },
-            valueRange = 0f..(duration.coerceAtLeast(1L).toFloat()),
+        SmoothSeekBar(
+            position = position,
+            duration = duration,
+            onSeek = onSeek,
             modifier = Modifier.height(22.dp)
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -465,7 +466,7 @@ private fun NowPlayingScreen(
             Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Accent else Muted, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.clickable { onFavorite() }.padding(10.dp))
         }
         Spacer(Modifier.height(18.dp))
-        Slider(value = if (duration > 0) position.coerceAtMost(duration).toFloat() else 0f, onValueChange = { onSeek(it.toLong()) }, valueRange = 0f..duration.coerceAtLeast(1L).toFloat())
+        SmoothSeekBar(position = position, duration = duration, onSeek = onSeek)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatTime(position), color = Muted, style = MaterialTheme.typography.labelSmall)
             Text(formatTime(duration), color = Muted, style = MaterialTheme.typography.labelSmall)
@@ -482,6 +483,52 @@ private fun NowPlayingScreen(
         }
         Spacer(Modifier.weight(1f))
     }
+}
+
+@Composable
+private fun SmoothSeekBar(
+    position: Long,
+    duration: Long,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var sliderPosition by remember { mutableFloatStateOf(position.toFloat()) }
+    var isDragging by remember { mutableStateOf(false) }
+    var pendingSeek by remember { mutableStateOf<Long?>(null) }
+    val maxPosition = duration.coerceAtLeast(1L).toFloat()
+
+    LaunchedEffect(position, isDragging, pendingSeek, maxPosition) {
+        if (!isDragging) {
+            val target = pendingSeek
+            if (target == null || abs(position - target) <= 1_500L) {
+                sliderPosition = position.coerceIn(0L, duration.coerceAtLeast(0L)).toFloat()
+                pendingSeek = null
+            } else {
+                // Give the player time to apply the seek before correcting the thumb.
+                delay(900)
+                if (!isDragging) {
+                    sliderPosition = position.coerceIn(0L, duration.coerceAtLeast(0L)).toFloat()
+                    pendingSeek = null
+                }
+            }
+        }
+    }
+
+    Slider(
+        value = sliderPosition.coerceIn(0f, maxPosition),
+        onValueChange = { value ->
+            isDragging = true
+            sliderPosition = value
+        },
+        onValueChangeFinished = {
+            val target = sliderPosition.toLong().coerceIn(0L, duration.coerceAtLeast(0L))
+            pendingSeek = target
+            onSeek(target)
+            isDragging = false
+        },
+        valueRange = 0f..maxPosition,
+        modifier = modifier
+    )
 }
 
 @Composable
