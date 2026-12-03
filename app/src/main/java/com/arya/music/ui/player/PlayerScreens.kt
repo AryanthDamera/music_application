@@ -1,7 +1,5 @@
 package com.arya.music.ui.player
 
-@Composable
-
 import android.Manifest
 import android.content.ComponentName
 import android.content.ContentUris
@@ -77,6 +75,7 @@ import com.arya.music.ui.components.formatTime
 import com.arya.music.ui.components.AlbumArtwork
 import com.arya.music.ui.components.SmoothSeekBar
 import com.arya.music.ui.components.QueueTrackRow
+@Composable
 fun MiniPlayer(
     context: Context, track: Track, playing: Boolean, position: Long, duration: Long,
     onQueue: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit, onOpen: () -> Unit
