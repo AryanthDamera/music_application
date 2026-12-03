@@ -42,6 +42,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -73,6 +74,7 @@ import com.arya.music.data.libraryGroupKey
 @Composable
 fun QueueTrackRow(
     itemKey: Long,
+    position: Int,
     track: Track,
     modifier: Modifier = Modifier,
     isCurrent: Boolean,
@@ -82,7 +84,8 @@ fun QueueTrackRow(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val dragThreshold = with(density) { 32.dp.toPx() }
+    var rowHeightPx by remember(itemKey) { mutableIntStateOf(with(density) { 60.dp.roundToPx() }) }
+    val dragThreshold = rowHeightPx.coerceAtLeast(1).toFloat()
     val horizontalRemoveThreshold = with(density) { 72.dp.toPx() }
     val latestOnMove by rememberUpdatedState(onMove)
     val latestOnRemove by rememberUpdatedState(onRemove)
@@ -90,11 +93,26 @@ fun QueueTrackRow(
     var verticalOffset by remember(itemKey) { mutableFloatStateOf(0f) }
     var horizontalOffset by remember(itemKey) { mutableFloatStateOf(0f) }
     var isDragging by remember(itemKey) { mutableStateOf(false) }
+    val positionOffset = remember(itemKey) { Animatable(0f) }
+    var previousPosition by remember(itemKey) { mutableIntStateOf(position) }
+
+    LaunchedEffect(position) {
+        val oldPosition = previousPosition
+        previousPosition = position
+        if (oldPosition != position && !isDragging) {
+            positionOffset.snapTo((oldPosition - position) * rowHeightPx.toFloat())
+            positionOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f)
+            )
+        }
+    }
+
     Row(
         modifier
             .fillMaxWidth()
             .graphicsLayer {
-                translationY = verticalOffset
+                translationY = verticalOffset + positionOffset.value
                 translationX = horizontalOffset
                 shadowElevation = if (isDragging) 12f else 0f
             }
@@ -163,7 +181,8 @@ fun QueueTrackRow(
                     }
                 )
             }
-            .padding(vertical = 8.dp),
+            .padding(vertical = 8.dp)
+            .onSizeChanged { rowHeightPx = it.height },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("⠿", color = Muted, modifier = Modifier.padding(end = 10.dp))
