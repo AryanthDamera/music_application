@@ -114,7 +114,8 @@ fun NowPlayingScreen(
     onPrevious: () -> Unit, onSeek: (Long) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit,
     isFavorite: Boolean, onFavorite: () -> Unit, onQueue: () -> Unit,
     onPlayQueued: (Long) -> Unit, onRemoveQueued: (Long) -> Unit,
-    onMoveQueued: (Long, Int) -> Unit, onClearQueue: () -> Unit
+    onMoveQueued: (Long, Int) -> Unit, onClearQueue: () -> Unit,
+    sourceTitle: String = "Your library"
 ) {
     val scrollState = rememberScrollState()
     var verticalDrag by remember { mutableFloatStateOf(0f) }
@@ -155,15 +156,7 @@ fun NowPlayingScreen(
 
     BoxWithConstraints(
         Modifier.fillMaxSize()
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(
-                        androidx.compose.ui.graphics.Color(0xFF77758F),
-                        androidx.compose.ui.graphics.Color(0xFF55548B),
-                        androidx.compose.ui.graphics.Color(0xFF30377F)
-                    )
-                )
-            )
+            .background(Ink)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .nestedScroll(swipeDownConnection)
             .graphicsLayer { translationY = verticalDrag }
@@ -178,10 +171,10 @@ fun NowPlayingScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     modifier = Modifier.clickable { onBack() }.padding(end = 14.dp))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (queueVisible) "UP NEXT" else "NOW PLAYING",
+                    Text(if (sourceTitle == "Your library") "PLAYING FROM" else "PLAYING FROM PLAYLIST",
                         color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f),
                         style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
-                    Text(track.title, color = androidx.compose.ui.graphics.Color.White,
+                    Text(sourceTitle, color = androidx.compose.ui.graphics.Color.White,
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -202,7 +195,7 @@ fun NowPlayingScreen(
                 }
             }
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(48.dp))
             Box(
                 Modifier.size(artworkSize).background(
                     androidx.compose.ui.graphics.Color(0xFF85849B), RoundedCornerShape(9.dp)
@@ -212,7 +205,7 @@ fun NowPlayingScreen(
                 AlbumArtwork(context, track.artworkUri, Modifier.fillMaxSize(), fallbackAudioUri = track.uri)
             }
 
-            Spacer(Modifier.height(56.dp))
+            Spacer(Modifier.height(64.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(track.title, color = androidx.compose.ui.graphics.Color.White,
@@ -236,7 +229,7 @@ fun NowPlayingScreen(
                     style = MaterialTheme.typography.labelSmall)
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(30.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("⤨", color = if (shuffleEnabled) androidx.compose.ui.graphics.Color.White
