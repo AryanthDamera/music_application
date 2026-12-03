@@ -241,7 +241,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             )
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf("Songs", "Favorites", "Playlists").forEach { label ->
+                listOf("Songs", "Albums", "Artists", "Favorites", "Playlists").forEach { label ->
                     Button(onClick = { tab = label }, colors = ButtonDefaults.buttonColors(
                         containerColor = if (tab == label) Accent else Panel,
                         contentColor = if (tab == label) Ink else MaterialTheme.colorScheme.onSurface
@@ -270,6 +270,40 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         }.padding(vertical = 14.dp)) {
                             Text(playlist.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                             Text("${playlist.second.size} songs", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        HorizontalDivider(color = Panel)
+                    }
+                }
+            } else if (tab == "Albums") {
+                Text("Browse albums", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
+                val albums = tracks.groupBy { it.album }.toList().sortedBy { it.first.lowercase() }
+                LazyColumn(Modifier.weight(1f)) {
+                    itemsIndexed(albums, key = { _, item -> item.first }) { _, item ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            AlbumArtwork(context, item.second.firstOrNull()?.artworkUri, Modifier.size(52.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(item.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${item.second.firstOrNull()?.artist ?: "Unknown artist"} · ${item.second.size} tracks", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text("▶", color = Accent, modifier = Modifier.clickable { item.second.firstOrNull()?.let { playTrack(it, item.second) } }.padding(10.dp))
+                        }
+                        HorizontalDivider(color = Panel)
+                    }
+                }
+            } else if (tab == "Artists") {
+                Text("Browse artists", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
+                val artists = tracks.groupBy { it.artist }.toList().sortedBy { it.first.lowercase() }
+                LazyColumn(Modifier.weight(1f)) {
+                    itemsIndexed(artists, key = { _, item -> item.first }) { _, item ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(50.dp).background(Panel, RoundedCornerShape(25.dp)), contentAlignment = Alignment.Center) { Text("♫", color = Accent) }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(item.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                                Text("${item.second.size} tracks", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text("▶", color = Accent, modifier = Modifier.clickable { item.second.firstOrNull()?.let { playTrack(it, item.second) } }.padding(10.dp))
                         }
                         HorizontalDivider(color = Panel)
                     }
@@ -315,16 +349,19 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Up next · ${queue.size} tracks", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("Clear", color = Muted, modifier = Modifier.clickable { player.clearMediaItems(); queue.clear(); currentTrack = null; showQueue = false }.padding(horizontal = 8.dp))
                         Text("Close", color = Accent, modifier = Modifier.clickable { showQueue = false })
                     }
                     queue.toList().forEachIndexed { index, track ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (index == player.currentMediaItemIndex) "♫" else "♪", color = Accent, modifier = Modifier.width(26.dp))
-                            Text(track.title, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Text("×", color = Muted, modifier = Modifier.clickable {
-                                if (index < player.mediaItemCount) player.removeMediaItem(index)
-                                queue.removeAt(index)
-                            }.padding(horizontal = 8.dp))
+                            Text(if (index == player.currentMediaItemIndex) "♫" else "♪", color = Accent, modifier = Modifier.width(24.dp))
+                            Column(Modifier.weight(1f).clickable { if (index < player.mediaItemCount) { player.seekToDefaultPosition(index); player.play() } }) {
+                                Text(track.title, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(track.artist, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                            Text("↑", color = if (index > 0) Accent else Muted, modifier = Modifier.clickable { if (index > 0 && index < player.mediaItemCount) { player.moveMediaItem(index, index - 1); val item = queue.removeAt(index); queue.add(index - 1, item) } }.padding(horizontal = 7.dp))
+                            Text("↓", color = if (index < queue.lastIndex) Accent else Muted, modifier = Modifier.clickable { if (index < queue.lastIndex && index < player.mediaItemCount) { player.moveMediaItem(index, index + 1); val item = queue.removeAt(index); queue.add(index + 1, item) } }.padding(horizontal = 7.dp))
+                            Text("×", color = Muted, modifier = Modifier.clickable { if (index < player.mediaItemCount) player.removeMediaItem(index); queue.removeAt(index) }.padding(horizontal = 7.dp))
                         }
                     }
                 }
