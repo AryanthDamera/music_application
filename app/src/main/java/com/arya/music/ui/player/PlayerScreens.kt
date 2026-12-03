@@ -257,6 +257,7 @@ fun NowPlayingScreen(
                     key(itemKey) {
                         QueueTrackRow(
                             itemKey = itemKey,
+                            position = index,
                             track = queuedTrack,
                             isCurrent = false,
                             onPlay = { if (itemKey >= 0L) onPlayQueued(itemKey) },
