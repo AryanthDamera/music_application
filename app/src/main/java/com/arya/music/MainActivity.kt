@@ -631,7 +631,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                                 change.consume()
                             },
                             onDragEnd = {
-                                if (hypot(totalX, totalY) >= 48.dp.toPx()) {
+                                if (hypot(totalX.toDouble(), totalY.toDouble()) >= 48.dp.toPx().toDouble()) {
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                 }
                                 totalX = 0f
