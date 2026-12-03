@@ -1,5 +1,7 @@
 package com.arya.music.ui.components
 
+@Composable
+
 import android.Manifest
 import android.content.ComponentName
 import android.content.ContentUris
