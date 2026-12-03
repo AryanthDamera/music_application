@@ -510,7 +510,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     }
                     Text("Play", color = Accent, modifier = Modifier.clickable { albumTracks.firstOrNull()?.let { playTrack(it, albumTracks) } }.padding(8.dp))
                 }
-                AlbumArtwork(context, albumTracks.firstOrNull()?.artworkUri, Modifier.fillMaxWidth().height(170.dp))
+                AlbumArtwork(context, albumTracks.firstOrNull()?.artworkUri, Modifier.fillMaxWidth().height(170.dp), fallbackAudioUri = albumTracks.firstOrNull()?.uri)
                 LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(albumTracks, key = { _, track -> track.id }) { _, track ->
                         TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
