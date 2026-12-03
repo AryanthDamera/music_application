@@ -184,6 +184,7 @@ fun NowPlayingScreen(
     Column(
         Modifier.fillMaxSize()
             .background(Ink)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .nestedScroll(swipeDownConnection)
             .graphicsLayer { translationY = verticalDrag }
             .verticalScroll(scrollState)
