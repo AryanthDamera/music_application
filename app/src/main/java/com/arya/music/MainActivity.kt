@@ -6,6 +6,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.database.Cursor
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +14,7 @@ import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -23,6 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -35,7 +40,9 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -45,7 +52,7 @@ private val Panel = androidx.compose.ui.graphics.Color(0xFF171B18)
 private val Accent = androidx.compose.ui.graphics.Color(0xFFB7F36B)
 private val Muted = androidx.compose.ui.graphics.Color(0xFF9AA39A)
 
-data class Track(val id: Long, val title: String, val artist: String, val album: String, val duration: Long, val uri: Uri)
+data class Track(val id: Long, val title: String, val artist: String, val album: String, val duration: Long, val uri: Uri, val artworkUri: Uri?)
 
 class MainActivity : ComponentActivity() {
     private var mediaController: MediaController? = null
@@ -122,6 +129,9 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     var createPlaylist by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("") }
     var reverseSort by remember { mutableStateOf(false) }
+    var showNowPlaying by remember { mutableStateOf(false) }
+    var shuffleEnabled by remember { mutableStateOf(player.shuffleModeEnabled) }
+    var repeatMode by remember { mutableIntStateOf(player.repeatMode) }
 
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
@@ -145,6 +155,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { shuffleEnabled = shuffleModeEnabled }
+            override fun onRepeatModeChanged(newRepeatMode: Int) { repeatMode = newRepeatMode }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 currentTrack = queue.getOrNull(player.currentMediaItemIndex)
             }
@@ -184,7 +196,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         player.setMediaItems(queue.map { trackItem ->
             MediaItem.Builder()
                 .setUri(trackItem.uri)
-                .setMediaMetadata(MediaMetadata.Builder().setTitle(trackItem.title).setArtist(trackItem.artist).build())
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(trackItem.title).setArtist(trackItem.artist).setAlbumTitle(trackItem.album).setArtworkUri(trackItem.artworkUri).build())
                 .build()
         }, start, 0L)
         player.prepare()
@@ -201,7 +213,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             queue.add(index, track)
             player.addMediaItem(index, MediaItem.Builder()
                 .setUri(track.uri)
-                .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).build())
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album).setArtworkUri(track.artworkUri).build())
                 .build())
         }
     }
@@ -296,7 +308,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     onToggle = { if (player.isPlaying) player.pause() else player.play() },
                     onNext = { player.seekToNextMediaItem() },
                     onPrevious = { player.seekToPreviousMediaItem() },
-                    onSeek = { player.seekTo(it) })
+                    onSeek = { player.seekTo(it) }, onOpen = { showNowPlaying = true })
             }
             if (showQueue) {
                 Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(12.dp)) {
@@ -317,6 +329,21 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 }
             }
             Spacer(Modifier.height(10.dp))
+        }
+    }
+
+    if (showNowPlaying && currentTrack != null) {
+        Dialog(onDismissRequest = { showNowPlaying = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize(), color = Ink) {
+                NowPlayingScreen(context, currentTrack!!, playing, position, duration, shuffleEnabled, repeatMode,
+                    onBack = { showNowPlaying = false }, onToggle = { if (player.isPlaying) player.pause() else player.play() },
+                    onNext = { player.seekToNextMediaItem() }, onPrevious = { player.seekToPreviousMediaItem() }, onSeek = { player.seekTo(it) },
+                    onShuffle = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
+                    onRepeat = { player.repeatMode = when (player.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF } },
+                    isFavorite = currentTrack!!.id in favorites,
+                    onFavorite = { if (currentTrack!!.id in favorites) favorites.remove(currentTrack!!.id) else favorites.add(currentTrack!!.id); saveFavorites() },
+                    onQueue = { showNowPlaying = false; showQueue = true })
+            }
         }
     }
 
@@ -381,9 +408,9 @@ private fun TrackRow(
 @Composable
 private fun MiniPlayer(
     track: Track, playing: Boolean, position: Long, duration: Long,
-    onQueue: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit
+    onQueue: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit, onOpen: () -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).clickable { onQueue() }.padding(horizontal = 12.dp, vertical = 9.dp)) {
+    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).clickable { onOpen() }.padding(horizontal = 12.dp, vertical = 9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(Ink, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
                 Text("♫", color = Accent, style = MaterialTheme.typography.titleLarge)
@@ -411,9 +438,71 @@ private fun MiniPlayer(
     }
 }
 
+@Composable
+private fun NowPlayingScreen(
+    context: Context, track: Track, playing: Boolean, position: Long, duration: Long,
+    shuffleEnabled: Boolean, repeatMode: Int, onBack: () -> Unit, onToggle: () -> Unit,
+    onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit,
+    onShuffle: () -> Unit, onRepeat: () -> Unit, isFavorite: Boolean, onFavorite: () -> Unit, onQueue: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(Ink).padding(horizontal = 24.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("⌄", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.clickable { onBack() }.padding(8.dp))
+            Spacer(Modifier.weight(1f))
+            Text("NOW PLAYING", color = Muted, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.weight(1f))
+            Text("☷", color = Accent, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clickable { onQueue() }.padding(8.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        AlbumArtwork(context, track.artworkUri, Modifier.fillMaxWidth().aspectRatio(1f))
+        Spacer(Modifier.height(30.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(track.title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, color = Muted, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.album, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Accent else Muted, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.clickable { onFavorite() }.padding(10.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        Slider(value = if (duration > 0) position.coerceAtMost(duration).toFloat() else 0f, onValueChange = { onSeek(it.toLong()) }, valueRange = 0f..duration.coerceAtLeast(1L).toFloat())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatTime(position), color = Muted, style = MaterialTheme.typography.labelSmall)
+            Text(formatTime(duration), color = Muted, style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("⇄", color = if (shuffleEnabled) Accent else Muted, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clickable { onShuffle() }.padding(8.dp))
+            Text("|◀", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.clickable { onPrevious() }.padding(8.dp))
+            Box(Modifier.size(68.dp).background(Accent, RoundedCornerShape(50)).clickable { onToggle() }, contentAlignment = Alignment.Center) {
+                Text(if (playing) "Ⅱ" else "▶", color = Ink, style = MaterialTheme.typography.headlineLarge)
+            }
+            Text("▶|", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.clickable { onNext() }.padding(8.dp))
+            Text(if (repeatMode == Player.REPEAT_MODE_ONE) "↻¹" else "↻", color = if (repeatMode != Player.REPEAT_MODE_OFF) Accent else Muted, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clickable { onRepeat() }.padding(8.dp))
+        }
+        Spacer(Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun AlbumArtwork(context: Context, uri: Uri?, modifier: Modifier = Modifier) {
+    var artwork by remember(uri) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(uri) {
+        artwork = if (uri == null) null else withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+            }.getOrNull()
+        }
+    }
+    Box(modifier.background(Panel, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+        if (artwork != null) Image(bitmap = artwork!!, contentDescription = "Album artwork", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Text("♫", color = Accent, style = MaterialTheme.typography.displayLarge)
+    }
+}
+
 private fun scanAudio(context: Context): List<Track> {
     val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-    val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION)
+    val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID)
     val result = mutableListOf<Track>()
     try {
         context.contentResolver.query(collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { cursor: Cursor ->
@@ -422,12 +511,13 @@ private fun scanAudio(context: Context): List<Track> {
             val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 result.add(Track(id, cursor.getString(titleCol) ?: "Unknown title",
                     cursor.getString(artistCol)?.takeUnless { it == "<unknown>" } ?: "Unknown artist",
                     cursor.getString(albumCol) ?: "Unknown album", cursor.getLong(durationCol),
-                    ContentUris.withAppendedId(collection, id)))
+                    ContentUris.withAppendedId(collection, id), cursor.getLong(albumIdCol).takeIf { it > 0L }?.let { Uri.parse("content://media/external/audio/albumart/$it") }))
             }
         }
     } catch (_: Exception) { return emptyList() }
