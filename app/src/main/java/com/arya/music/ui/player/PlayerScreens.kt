@@ -254,14 +254,16 @@ fun NowPlayingScreen(
             } else {
                 queueTracks.forEachIndexed { index, queuedTrack ->
                     val itemKey = queueKeys.getOrNull(index) ?: -1L
-                    QueueTrackRow(
-                        itemKey = itemKey,
-                        track = queuedTrack,
-                        isCurrent = false,
-                        onPlay = { if (itemKey >= 0L) onPlayQueued(itemKey) },
-                        onRemove = { if (itemKey >= 0L) onRemoveQueued(itemKey) },
-                        onMove = { direction -> if (itemKey >= 0L) onMoveQueued(itemKey, direction) }
-                    )
+                    key(itemKey) {
+                        QueueTrackRow(
+                            itemKey = itemKey,
+                            track = queuedTrack,
+                            isCurrent = false,
+                            onPlay = { if (itemKey >= 0L) onPlayQueued(itemKey) },
+                            onRemove = { if (itemKey >= 0L) onRemoveQueued(itemKey) },
+                            onMove = { direction -> if (itemKey >= 0L) onMoveQueued(itemKey, direction) }
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(28.dp))
