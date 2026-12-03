@@ -495,12 +495,14 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 AlbumLibraryScreen(
                     context = context,
                     tracks = tracks,
+                    modifier = Modifier.weight(1f),
                     onAlbumSelected = { selectedAlbum = it; tab = "Album detail" },
                     onPlayAlbum = { albumTracks -> albumTracks.firstOrNull()?.let { playTrack(it, albumTracks) } }
                 )
             } else if (tab == "Artists") {
                 ArtistLibraryScreen(
                     tracks = tracks,
+                    modifier = Modifier.weight(1f),
                     onArtistSelected = { selectedArtist = it; tab = "Artist detail" },
                     onPlayArtist = { artistTracks -> artistTracks.firstOrNull()?.let { playTrack(it, artistTracks) } }
                 )
