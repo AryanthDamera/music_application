@@ -630,7 +630,6 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             Spacer(Modifier.height(4.dp))
         }
         }
-        }
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
