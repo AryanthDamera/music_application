@@ -47,7 +47,7 @@ fun AlbumLibraryScreen(
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AlbumArtwork(context, item.second.firstOrNull()?.artworkUri, Modifier.size(58.dp))
+                AlbumArtwork(context, item.second.firstOrNull()?.artworkUri, Modifier.size(58.dp), fallbackAudioUri = item.second.firstOrNull()?.uri)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(item.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
