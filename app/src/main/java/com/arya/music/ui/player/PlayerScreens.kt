@@ -78,30 +78,102 @@ import com.arya.music.ui.components.QueueTrackRow
 @Composable
 fun MiniPlayer(
     context: Context, track: Track, playing: Boolean, position: Long, duration: Long,
-    onQueue: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit, onOpen: () -> Unit
+    onQueue: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit, onOpen: () -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).clickable { onOpen() }.padding(horizontal = 12.dp, vertical = 9.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AlbumArtwork(context, track.artworkUri, Modifier.size(44.dp).background(Ink, RoundedCornerShape(10.dp)), fallbackAudioUri = track.uri)
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                Text(track.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(track.artist, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Panel, RoundedCornerShape(22.dp))
+            .clickable { onOpen() }
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(48.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AlbumArtwork(
+                context,
+                track.artworkUri,
+                Modifier.size(44.dp).background(Ink, RoundedCornerShape(5.dp)),
+                fallbackAudioUri = track.uri
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(
+                Modifier.weight(1f).clickable { onOpen() },
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    track.title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    track.artist,
+                    color = Muted,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Text("|◀", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.clickable { onPrevious() }.padding(6.dp))
-            Text(if (playing) "Ⅱ" else "▶", color = Accent, modifier = Modifier.clickable { onToggle() }.padding(8.dp))
-            Text("▶|", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.clickable { onNext() }.padding(6.dp))
-            Text("☷", color = Accent, modifier = Modifier.clickable { onQueue() }.padding(6.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    "◀|",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.clickable { onPrevious() }.padding(horizontal = 5.dp, vertical = 8.dp)
+                )
+                Text(
+                    if (playing) "Ⅱ" else "▶",
+                    color = Accent,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.clickable { onToggle() }.padding(horizontal = 7.dp, vertical = 8.dp)
+                )
+                Text(
+                    "|▶",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.clickable { onNext() }.padding(horizontal = 5.dp, vertical = 8.dp)
+                )
+                Text(
+                    "☷",
+                    color = Accent,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.clickable { onQueue() }.padding(start = 7.dp, end = 2.dp, top = 8.dp, bottom = 8.dp)
+                )
+            }
         }
+
+        Spacer(Modifier.height(2.dp))
         SmoothSeekBar(
             position = position,
             duration = duration,
             onSeek = onSeek,
-            modifier = Modifier.height(22.dp)
+            modifier = Modifier.fillMaxWidth().height(15.dp)
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatTime(position), color = Muted, style = MaterialTheme.typography.labelSmall)
-            Text(formatTime(duration), color = Muted, style = MaterialTheme.typography.labelSmall)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 0.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                formatTime(position),
+                color = Muted,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                formatTime(duration),
+                color = Muted,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }
