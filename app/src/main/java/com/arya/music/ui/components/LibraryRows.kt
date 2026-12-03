@@ -1,7 +1,5 @@
 package com.arya.music.ui.components
 
-@Composable
-
 import android.Manifest
 import android.content.ComponentName
 import android.content.ContentUris
@@ -74,6 +72,7 @@ import com.arya.music.ui.components.AlbumArtwork
 import com.arya.music.ui.components.SmoothSeekBar
 import com.arya.music.ui.components.QueueTrackRow
 import com.arya.music.ui.components.formatTime
+@Composable
 fun QueueTrackRow(
     itemKey: Long,
     track: Track,
