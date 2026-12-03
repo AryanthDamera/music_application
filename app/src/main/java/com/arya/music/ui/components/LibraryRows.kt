@@ -182,8 +182,12 @@ fun QueueTrackRow(
                     }
                 )
             }
-            .padding(vertical = 8.dp)
-            .onSizeChanged { rowHeightPx = it.height },
+            // Measure the complete row including its vertical padding. Measuring
+            // after padding returned only the 44dp content height, while Lazy/Column
+            // positions rows using content plus padding; that mismatch caused early
+            // reorder thresholds and made the dragged row jump ahead of the finger.
+            .onSizeChanged { rowHeightPx = it.height }
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("⠿", color = Muted, modifier = Modifier.padding(end = 10.dp))
