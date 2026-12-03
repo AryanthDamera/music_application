@@ -133,6 +133,10 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     var showNowPlaying by remember { mutableStateOf(false) }
     var shuffleEnabled by remember { mutableStateOf(player.shuffleModeEnabled) }
     var repeatMode by remember { mutableIntStateOf(player.repeatMode) }
+    var trackToAdd by remember { mutableStateOf<Track?>(null) }
+    var renameTarget by remember { mutableStateOf<String?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
@@ -264,12 +268,16 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 }
                 LazyColumn {
                     itemsIndexed(playlists) { _, playlist ->
-                        Column(Modifier.fillMaxWidth().clickable {
-                            val selected = tracks.filter { it.id in playlist.second }
-                            selected.firstOrNull()?.let { playTrack(it, selected) }
-                        }.padding(vertical = 14.dp)) {
-                            Text(playlist.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-                            Text("${playlist.second.size} songs", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).clickable {
+                                val selected = tracks.filter { it.id in playlist.second }
+                                selected.firstOrNull()?.let { playTrack(it, selected) }
+                            }) {
+                                Text(playlist.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                                Text("${playlist.second.size} songs · tap to play", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text("✎", color = Accent, modifier = Modifier.clickable { renameTarget = playlist.first; renameText = playlist.first }.padding(8.dp))
+                            Text("×", color = Muted, modifier = Modifier.clickable { deleteTarget = playlist.first }.padding(8.dp))
                         }
                         HorizontalDivider(color = Panel)
                     }
@@ -325,14 +333,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                                 saveFavorites()
                             },
                             onQueue = { enqueue(track) },
-                            onPlaylist = {
-                                if (playlists.isEmpty()) createPlaylist = true
-                                else {
-                                    val first = playlists.first()
-                                    if (track.id !in first.second) first.second.add(track.id)
-                                    savePlaylists()
-                                }
-                            })
+                            onPlaylist = { trackToAdd = track })
                     }
                 }
             }
@@ -383,6 +384,60 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     onQueue = { showNowPlaying = false; showQueue = true })
             }
         }
+    }
+
+    if (trackToAdd != null) {
+        AlertDialog(
+            onDismissRequest = { trackToAdd = null },
+            title = { Text("Add to playlist") },
+            text = {
+                if (playlists.isEmpty()) Text("Create a playlist first.")
+                else Column {
+                    playlists.forEach { playlist ->
+                        Text(playlist.first, color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                val chosen = trackToAdd!!
+                                if (chosen.id !in playlist.second) playlist.second.add(chosen.id)
+                                savePlaylists()
+                                trackToAdd = null
+                            }.padding(vertical = 12.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { trackToAdd = null; if (playlists.isEmpty()) createPlaylist = true }) { Text(if (playlists.isEmpty()) "Create playlist" else "Cancel") } }
+        )
+    }
+
+    if (renameTarget != null) {
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Rename playlist") },
+            text = { OutlinedTextField(value = renameText, onValueChange = { renameText = it }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val index = playlists.indexOfFirst { it.first == renameTarget }
+                    val name = renameText.trim()
+                    if (index >= 0 && name.isNotEmpty() && playlists.none { it.first.equals(name, true) && it.first != renameTarget }) {
+                        playlists[index] = name to playlists[index].second
+                        savePlaylists()
+                    }
+                    renameTarget = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (deleteTarget != null) {
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete playlist?") },
+            text = { Text("This deletes the playlist only. Your music files remain untouched.") },
+            confirmButton = {
+                TextButton(onClick = { playlists.removeAll { it.first == deleteTarget }; savePlaylists(); deleteTarget = null }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
+        )
     }
 
     if (createPlaylist) {
