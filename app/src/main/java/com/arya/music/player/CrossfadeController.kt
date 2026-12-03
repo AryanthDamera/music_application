@@ -3,6 +3,7 @@ package com.arya.music.player
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlin.math.cos
@@ -30,8 +31,8 @@ class CrossfadeController(
     }
     private val handler = Handler(Looper.getMainLooper())
 
-    private var sourceIndex = Player.INDEX_UNSET
-    private var targetIndex = Player.INDEX_UNSET
+    private var sourceIndex = C.INDEX_UNSET
+    private var targetIndex = C.INDEX_UNSET
     private var targetMediaId: String? = null
     private var fadeStartPosition = 0L
     private var fadeDurationMs = 0L
@@ -85,7 +86,7 @@ class CrossfadeController(
         val currentIndex = primary.currentMediaItemIndex
         val nextIndex = primary.nextMediaItemIndex
         val trackDuration = primary.duration
-        if (currentIndex == Player.INDEX_UNSET || nextIndex == Player.INDEX_UNSET ||
+        if (currentIndex == C.INDEX_UNSET || nextIndex == C.INDEX_UNSET ||
             nextIndex == currentIndex || trackDuration <= 0L
         ) return
 
@@ -189,8 +190,8 @@ class CrossfadeController(
     }
 
     private fun resetIndices() {
-        sourceIndex = Player.INDEX_UNSET
-        targetIndex = Player.INDEX_UNSET
+        sourceIndex = C.INDEX_UNSET
+        targetIndex = C.INDEX_UNSET
         targetMediaId = null
         fadeStartPosition = 0L
         fadeDurationMs = 0L
