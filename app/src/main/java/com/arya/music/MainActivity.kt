@@ -18,6 +18,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -959,7 +960,40 @@ private fun NowPlayingScreen(
     onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit,
     onShuffle: () -> Unit, onRepeat: () -> Unit, isFavorite: Boolean, onFavorite: () -> Unit, onQueue: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().background(Ink).padding(horizontal = 24.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    var verticalDrag by remember { mutableFloatStateOf(0f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val dismissThreshold = with(density) { 120.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    Column(
+        Modifier.fillMaxSize().background(Ink)
+            .graphicsLayer { translationY = verticalDrag.coerceAtLeast(0f) }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onVerticalDrag = { change, amount ->
+                        if (verticalDrag + amount > 0f) {
+                            change.consume()
+                            verticalDrag = (verticalDrag + amount).coerceAtLeast(0f)
+                        }
+                    },
+                    onDragEnd = {
+                        if (verticalDrag >= dismissThreshold) {
+                            onBack()
+                        } else {
+                            scope.launch {
+                                Animatable(verticalDrag).animateTo(0f, spring()) { verticalDrag = value }
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            Animatable(verticalDrag).animateTo(0f, spring()) { verticalDrag = value }
+                        }
+                    }
+                )
+            }
+            .padding(horizontal = 24.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("⌄", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.clickable { onBack() }.padding(8.dp))
             Spacer(Modifier.weight(1f))
@@ -986,7 +1020,7 @@ private fun NowPlayingScreen(
         }
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("⇄", color = if (shuffleEnabled) Accent else Muted, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clickable { onShuffle() }.padding(8.dp))
+            Text("⤨", color = if (shuffleEnabled) Accent else Muted, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clickable { onShuffle() }.padding(8.dp))
             Text("|◀", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.clickable { onPrevious() }.padding(8.dp))
             Box(Modifier.size(68.dp).background(Accent, RoundedCornerShape(50)).clickable { onToggle() }, contentAlignment = Alignment.Center) {
                 Text(if (playing) "Ⅱ" else "▶", color = Ink, style = MaterialTheme.typography.headlineLarge)
