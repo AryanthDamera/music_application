@@ -8,9 +8,10 @@ Offline-first Android local music player built with Kotlin, Jetpack Compose and 
 - Search by track title, artist and album.
 - Browse albums with artwork and browse artist collections.
 - Manage playlists: create, rename, delete, and choose which playlist receives a track.
-- Manage the playback queue: play a queued track, reorder tracks, remove tracks, and clear the queue.
+- Manage the playback queue: long-press and drag tracks vertically to reorder, swipe left to remove, tap to play, and clear the queue.
+- Swipe right on a library track to append it to the end of the queue.
 - Previous, play/pause, next and seek controls.
-- Upcoming queue display, remove queued tracks, and swipe right on a track to enqueue it.
+- Upcoming queue display with drag-to-reorder and swipe-left removal.
 - Favorites persisted locally.
 - Create playlists and persist playlist membership locally. Add tracks to a selected playlist.
 - Dark Compose UI.
