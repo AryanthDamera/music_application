@@ -367,7 +367,7 @@ private fun MiniPlayer(
         Slider(
             value = if (duration > 0) position.coerceAtMost(duration).toFloat() else 0f,
             onValueChange = { onSeek(it.toLong()) },
-            valueRange = 0f..${duration.coerceAtLeast(1L).toFloat()},
+            valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
             modifier = Modifier.height(22.dp)
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
