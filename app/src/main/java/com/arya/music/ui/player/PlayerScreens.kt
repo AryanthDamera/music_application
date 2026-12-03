@@ -1,5 +1,7 @@
 package com.arya.music.ui.player
 
+@Composable
+
 import android.Manifest
 import android.content.ComponentName
 import android.content.ContentUris
@@ -259,5 +261,3 @@ fun NowPlayingScreen(
         }
     }
 }
-
-@Composable
