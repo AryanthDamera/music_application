@@ -380,17 +380,20 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         Text("Clear", color = Muted, modifier = Modifier.clickable { player.clearMediaItems(); queue.clear(); currentTrack = null; showQueue = false }.padding(horizontal = 8.dp))
                         Text("Close", color = Accent, modifier = Modifier.clickable { showQueue = false })
                     }
-                    queue.toList().forEachIndexed { index, track ->
-                        QueueTrackRow(
-                            track = track,
-                            isCurrent = index == player.currentMediaItemIndex,
-                            onPlay = { if (index < player.mediaItemCount) { player.seekToDefaultPosition(index); player.play() } },
-                            onRemove = { removeQueueItem(index) },
-                            onMove = { direction ->
-                                val destination = (index + direction).coerceIn(0, queue.lastIndex)
-                                moveQueueItem(index, destination)
-                            }
-                        )
+                    Text("Hold and drag to reorder · swipe left to remove", color = Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+                        itemsIndexed(queue) { index, track ->
+                            QueueTrackRow(
+                                track = track,
+                                isCurrent = index == player.currentMediaItemIndex,
+                                onPlay = { if (index < player.mediaItemCount) { player.seekToDefaultPosition(index); player.play() } },
+                                onRemove = { removeQueueItem(index) },
+                                onMove = { direction ->
+                                    val destination = (index + direction).coerceIn(0, queue.lastIndex)
+                                    moveQueueItem(index, destination)
+                                }
+                            )
+                        }
                     }
                 }
             }
