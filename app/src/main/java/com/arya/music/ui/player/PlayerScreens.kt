@@ -382,19 +382,6 @@ fun NowPlayingScreen(
                         }
                     }
                 }
-            } else {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.13f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 16.dp, vertical = 18.dp)
-                ) {
-                    Text("LYRICS", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.88f),
-                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(12.dp))
-                    Text("Lyrics aren't available for this track.",
-                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.68f),
-                        style = MaterialTheme.typography.bodyMedium)
-                }
             }
             Spacer(Modifier.height(24.dp))
         }
