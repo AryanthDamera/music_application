@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +81,7 @@ fun PlaylistTrackRow(
     onRemove: () -> Unit,
     onMove: (Int) -> Unit
 ) {
+    val context = LocalContext.current
     val density = LocalDensity.current
     val dragThreshold = with(density) { 58.dp.toPx() }
     val removeThreshold = with(density) { 72.dp.toPx() }
@@ -126,6 +128,8 @@ fun PlaylistTrackRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("⠿", color = Muted, modifier = Modifier.padding(end = 10.dp))
+        AlbumArtwork(context, track.artworkUri, Modifier.size(44.dp), fallbackAudioUri = track.uri)
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f).clickable(onClick = onPlay)) {
             Text(track.title, color = if (isCurrent) Accent else MaterialTheme.colorScheme.onSurface,
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
