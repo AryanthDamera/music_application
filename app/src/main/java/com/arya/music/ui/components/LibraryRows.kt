@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -44,6 +45,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +80,7 @@ fun QueueTrackRow(
     onRemove: () -> Unit,
     onMove: (Int) -> Unit
 ) {
+    val context = LocalContext.current
     val density = LocalDensity.current
     val dragThreshold = with(density) { 58.dp.toPx() }
     val horizontalRemoveThreshold = with(density) { 72.dp.toPx() }
@@ -160,6 +163,8 @@ fun QueueTrackRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("⠿", color = Muted, modifier = Modifier.padding(end = 10.dp))
+        AlbumArtwork(context, track.artworkUri, Modifier.size(44.dp), fallbackAudioUri = track.uri)
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f).clickable(onClick = onPlay)) {
             Text(track.title, color = if (isCurrent) Accent else MaterialTheme.colorScheme.onSurface,
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
@@ -179,6 +184,7 @@ fun TrackRow(
     track: Track, isCurrent: Boolean, isFavorite: Boolean,
     onClick: () -> Unit, onFavorite: () -> Unit, onQueue: () -> Unit, onPlaylist: () -> Unit
 ) {
+    val context = LocalContext.current
     val density = LocalDensity.current
     val swipeThreshold = with(density) { 72.dp.toPx() }
     val scope = rememberCoroutineScope()
@@ -232,9 +238,7 @@ fun TrackRow(
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(46.dp).background(Panel, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                Text("♫", color = if (isCurrent) Accent else Muted, style = MaterialTheme.typography.titleLarge)
-            }
+            AlbumArtwork(context, track.artworkUri, Modifier.size(46.dp), fallbackAudioUri = track.uri)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, color = if (isCurrent) Accent else MaterialTheme.colorScheme.onSurface,
@@ -300,17 +304,51 @@ fun SmoothSeekBar(
 
 @Composable
 
-fun AlbumArtwork(context: Context, uri: Uri?, modifier: Modifier = Modifier) {
-    var artwork by remember(uri) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    LaunchedEffect(uri) {
-        artwork = if (uri == null) null else withContext(Dispatchers.IO) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
-            }.getOrNull()
+fun AlbumArtwork(
+    context: Context,
+    uri: Uri?,
+    modifier: Modifier = Modifier,
+    fallbackAudioUri: Uri? = null
+) {
+    var artwork by remember(uri, fallbackAudioUri) {
+        mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    }
+    LaunchedEffect(uri, fallbackAudioUri) {
+        artwork = withContext(Dispatchers.IO) {
+            // First try MediaStore's album-art URI. Some Android versions/devices reject it,
+            // so fall back to the embedded picture stored inside the actual audio file.
+            val fromAlbumUri = uri?.let { artworkUri ->
+                runCatching {
+                    context.contentResolver.openInputStream(artworkUri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                    }
+                }.getOrNull()
+            }
+            fromAlbumUri ?: fallbackAudioUri?.let { audioUri ->
+                runCatching {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(context, audioUri)
+                        retriever.embeddedPicture?.let { bytes ->
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }
+                    } finally {
+                        retriever.release()
+                    }
+                }.getOrNull()
+            }
         }
     }
-    Box(modifier.background(Panel, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
-        if (artwork != null) Image(bitmap = artwork!!, contentDescription = "Album artwork", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Text("♫", color = Accent, style = MaterialTheme.typography.displayLarge)
+    Box(modifier.background(Panel, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        if (artwork != null) {
+            Image(
+                bitmap = artwork!!,
+                contentDescription = "Album artwork",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Text("♫", color = Accent, style = MaterialTheme.typography.titleLarge)
+        }
     }
 }
