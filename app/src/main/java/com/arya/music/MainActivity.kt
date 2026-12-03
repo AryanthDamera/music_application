@@ -23,6 +23,8 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
@@ -384,7 +386,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     Text("Your playlists", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text("+ New", color = Accent, modifier = Modifier.clickable { createPlaylist = true }.padding(8.dp))
                 }
-                LazyColumn {
+                LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(playlists) { _, playlist ->
                         Row(
                             Modifier.fillMaxWidth()
@@ -564,7 +566,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
 
             currentTrack?.let { track ->
                 MiniPlayer(context, track, playing, position, duration,
-                    onQueue = { showQueue = !showQueue },
+                    onQueue = { showNowPlaying = true; showQueue = true },
                     onToggle = { if (player.isPlaying) player.pause() else player.play() },
                     onNext = { player.seekToNextMediaItem() },
                     onPrevious = { player.seekToPreviousMediaItem() },
@@ -612,80 +614,68 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         }
     }
 
-    if (showQueue) {
-        Dialog(onDismissRequest = { showQueue = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    if (showNowPlaying && currentTrack != null) {
+        Dialog(
+            onDismissRequest = { showNowPlaying = false; showQueue = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Surface(Modifier.fillMaxSize(), color = Ink) {
-                Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Queue", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(if (shuffleEnabled) "Shuffle on" else "Shuffle", color = if (shuffleEnabled) Accent else Muted,
-                            modifier = Modifier.clickable { player.shuffleModeEnabled = !player.shuffleModeEnabled }.padding(8.dp))
-                        Text("Clear", color = Muted, modifier = Modifier.clickable {
-                            val currentIndex = player.currentMediaItemIndex
-                            if (currentIndex >= 0) {
-                                player.removeMediaItems(currentIndex + 1, player.mediaItemCount)
-                                while (queue.size > currentIndex + 1) {
-                                    queue.removeAt(queue.lastIndex)
-                                    queueKeys.removeAt(queueKeys.lastIndex)
-                                }
-                            } else {
-                                player.clearMediaItems()
-                                queue.clear()
-                                queueKeys.clear()
-                                currentTrack = null
-                            }
-                            saveQueue()
-                        }.padding(8.dp))
-                        Text("Close", color = Accent, modifier = Modifier.clickable { showQueue = false }.padding(8.dp))
-                    }
-                    Text("Up next · ${upcomingQueue.size} tracks", color = Muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 12.dp))
-                    if (upcomingQueue.isEmpty()) {
-                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                            Text("Your queue is empty. Add songs from your library to see them here.", color = Muted)
-                        }
-                    } else {
-                        LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                            itemsIndexed(upcomingQueue, key = { index, _ -> queueKeys.getOrNull(queueStartIndex + index) ?: index.toLong() }) { index, track ->
-                                val itemKey = queueKeys.getOrNull(queueStartIndex + index) ?: -1L
-                                QueueTrackRow(
-                                    itemKey = itemKey,
-                                    track = track,
-                                    isCurrent = false,
-                                    onPlay = {
-                                        val liveIndex = queueKeys.indexOf(itemKey)
-                                        if (liveIndex >= 0 && liveIndex < player.mediaItemCount) { player.seekToDefaultPosition(liveIndex); player.play() }
-                                    },
-                                    onRemove = {
-                                        val liveIndex = queueKeys.indexOf(itemKey)
-                                        if (liveIndex >= 0 && liveIndex != player.currentMediaItemIndex) removeQueueItem(liveIndex)
-                                    },
-                                    onMove = { direction ->
-                                        val liveIndex = queueKeys.indexOf(itemKey)
-                                        if (liveIndex >= 0) {
-                                            val destination = (liveIndex + direction).coerceIn(queueStartIndex, queue.lastIndex)
-                                            moveQueueItem(liveIndex, destination)
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showNowPlaying && currentTrack != null && !showQueue) {
-        Dialog(onDismissRequest = { showNowPlaying = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxSize(), color = Ink) {
-                NowPlayingScreen(context, currentTrack!!, playing, position, duration, shuffleEnabled, repeatMode,
-                    onBack = { showNowPlaying = false }, onToggle = { if (player.isPlaying) player.pause() else player.play() },
-                    onNext = { player.seekToNextMediaItem() }, onPrevious = { player.seekToPreviousMediaItem() }, onSeek = { player.seekTo(it) },
+                NowPlayingScreen(
+                    context = context,
+                    track = currentTrack!!,
+                    playing = playing,
+                    position = position,
+                    duration = duration,
+                    shuffleEnabled = shuffleEnabled,
+                    repeatMode = repeatMode,
+                    queueTracks = upcomingQueue,
+                    queueKeys = queueKeys.drop(queueStartIndex),
+                    queueVisible = showQueue,
+                    onBack = { showNowPlaying = false; showQueue = false },
+                    onToggle = { if (player.isPlaying) player.pause() else player.play() },
+                    onNext = { player.seekToNextMediaItem() },
+                    onPrevious = { player.seekToPreviousMediaItem() },
+                    onSeek = { player.seekTo(it) },
                     onShuffle = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
                     onRepeat = { player.repeatMode = when (player.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF } },
                     isFavorite = currentTrack!!.id in favorites,
                     onFavorite = { if (currentTrack!!.id in favorites) favorites.remove(currentTrack!!.id) else favorites.add(currentTrack!!.id); saveFavorites() },
-                    onQueue = { showQueue = true })
+                    onQueue = { showQueue = !showQueue },
+                    onPlayQueued = { itemKey ->
+                        val liveIndex = queueKeys.indexOf(itemKey)
+                        if (liveIndex >= 0 && liveIndex < player.mediaItemCount) {
+                            player.seekToDefaultPosition(liveIndex)
+                            player.play()
+                        }
+                    },
+                    onRemoveQueued = { itemKey ->
+                        val liveIndex = queueKeys.indexOf(itemKey)
+                        if (liveIndex >= 0 && liveIndex != player.currentMediaItemIndex) removeQueueItem(liveIndex)
+                    },
+                    onMoveQueued = { itemKey, direction ->
+                        val liveIndex = queueKeys.indexOf(itemKey)
+                        if (liveIndex >= 0) {
+                            val destination = (liveIndex + direction).coerceIn(queueStartIndex, queue.lastIndex)
+                            moveQueueItem(liveIndex, destination)
+                        }
+                    },
+                    onClearQueue = {
+                        val currentIndex = player.currentMediaItemIndex
+                        if (currentIndex >= 0) {
+                            player.removeMediaItems(currentIndex + 1, player.mediaItemCount)
+                            while (queue.size > currentIndex + 1) {
+                                queue.removeAt(queue.lastIndex)
+                                queueKeys.removeAt(queueKeys.lastIndex)
+                            }
+                        } else {
+                            player.clearMediaItems()
+                            queue.clear()
+                            queueKeys.clear()
+                            currentTrack = null
+                        }
+                        saveQueue()
+                    }
+                )
             }
         }
     }
@@ -1050,62 +1040,104 @@ private fun MiniPlayer(
 
 @Composable
 private fun NowPlayingScreen(
-    context: Context, track: Track, playing: Boolean, position: Long, duration: Long,
-    shuffleEnabled: Boolean, repeatMode: Int, onBack: () -> Unit, onToggle: () -> Unit,
-    onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit,
-    onShuffle: () -> Unit, onRepeat: () -> Unit, isFavorite: Boolean, onFavorite: () -> Unit, onQueue: () -> Unit
+    context: Context,
+    track: Track,
+    playing: Boolean,
+    position: Long,
+    duration: Long,
+    shuffleEnabled: Boolean,
+    repeatMode: Int,
+    queueTracks: List<Track>,
+    queueKeys: List<Long>,
+    queueVisible: Boolean,
+    onBack: () -> Unit,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onShuffle: () -> Unit,
+    onRepeat: () -> Unit,
+    isFavorite: Boolean,
+    onFavorite: () -> Unit,
+    onQueue: () -> Unit,
+    onPlayQueued: (Long) -> Unit,
+    onRemoveQueued: (Long) -> Unit,
+    onMoveQueued: (Long, Int) -> Unit,
+    onClearQueue: () -> Unit
 ) {
-    var verticalDrag by remember { mutableFloatStateOf(0f) }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val dismissThreshold = with(density) { 120.dp.toPx() }
+    val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+    var verticalDrag by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val dismissThreshold = with(density) { 120.dp.toPx() }
+
+    LaunchedEffect(queueVisible) {
+        if (queueVisible) {
+            // Let the queue section enter composition before scrolling to it.
+            kotlinx.coroutines.yield()
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
+
     Column(
-        Modifier.fillMaxSize().background(Ink)
-            .graphicsLayer { translationY = verticalDrag.coerceAtLeast(0f) }
-            .pointerInput(Unit) {
+        Modifier.fillMaxSize()
+            .background(Ink)
+            .pointerInput(scrollState.value) {
                 detectVerticalDragGestures(
                     onVerticalDrag = { change, amount ->
-                        if (verticalDrag + amount > 0f) {
+                        if (scrollState.value == 0 && amount > 0f) {
                             change.consume()
                             verticalDrag = (verticalDrag + amount).coerceAtLeast(0f)
                         }
                     },
                     onDragEnd = {
-                        if (verticalDrag >= dismissThreshold) {
+                        if (scrollState.value == 0 && verticalDrag >= dismissThreshold) {
                             onBack()
                         } else {
                             scope.launch {
-                                Animatable(verticalDrag).animateTo(0f, spring()) { verticalDrag = value }
+                                Animatable(verticalDrag).animateTo(
+                                    0f,
+                                    spring(dampingRatio = 0.82f, stiffness = 520f)
+                                ) { verticalDrag = value }
                             }
                         }
                     },
                     onDragCancel = {
                         scope.launch {
-                            Animatable(verticalDrag).animateTo(0f, spring()) { verticalDrag = value }
+                            Animatable(verticalDrag).animateTo(
+                                0f,
+                                spring(dampingRatio = 0.82f, stiffness = 520f)
+                            ) { verticalDrag = value }
                         }
                     }
                 )
             }
+            .graphicsLayer { translationY = verticalDrag }
+            .verticalScroll(scrollState)
             .padding(horizontal = 24.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("⌄", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.clickable { onBack() }.padding(8.dp))
+            Text("⌄", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineLarge,
+                modifier = Modifier.clickable { onBack() }.padding(8.dp))
             Spacer(Modifier.weight(1f))
             Text("NOW PLAYING", color = Muted, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.weight(1f))
-            Text("☷", color = Accent, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clickable { onQueue() }.padding(8.dp))
+            Text("☷", color = Accent, style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.clickable { onQueue() }.padding(8.dp))
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(24.dp))
         AlbumArtwork(context, track.artworkUri, Modifier.fillMaxWidth().aspectRatio(1f))
-        Spacer(Modifier.height(30.dp))
+        Spacer(Modifier.height(28.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(track.title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(track.title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(track.artist, color = Muted, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(track.album, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Accent else Muted, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.clickable { onFavorite() }.padding(10.dp))
+            Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Accent else Muted,
+                style = MaterialTheme.typography.headlineMedium, modifier = Modifier.clickable { onFavorite() }.padding(10.dp))
         }
         Spacer(Modifier.height(18.dp))
         SmoothSeekBar(position = position, duration = duration, onSeek = onSeek)
@@ -1115,15 +1147,52 @@ private fun NowPlayingScreen(
         }
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("⤨", color = if (shuffleEnabled) Accent else Muted, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clickable { onShuffle() }.padding(8.dp))
-            Text("|◀", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.clickable { onPrevious() }.padding(8.dp))
+            Text("⤨", color = if (shuffleEnabled) Accent else Muted, style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.clickable { onShuffle() }.padding(8.dp))
+            Text("|◀", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.clickable { onPrevious() }.padding(8.dp))
             Box(Modifier.size(68.dp).background(Accent, RoundedCornerShape(50)).clickable { onToggle() }, contentAlignment = Alignment.Center) {
                 Text(if (playing) "Ⅱ" else "▶", color = Ink, style = MaterialTheme.typography.headlineLarge)
             }
-            Text("▶|", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.clickable { onNext() }.padding(8.dp))
-            Text(if (repeatMode == Player.REPEAT_MODE_ONE) "↻¹" else "↻", color = if (repeatMode != Player.REPEAT_MODE_OFF) Accent else Muted, style = MaterialTheme.typography.titleLarge, modifier = Modifier.clickable { onRepeat() }.padding(8.dp))
+            Text("▶|", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.clickable { onNext() }.padding(8.dp))
+            Text(if (repeatMode == Player.REPEAT_MODE_ONE) "↻¹" else "↻",
+                color = if (repeatMode != Player.REPEAT_MODE_OFF) Accent else Muted,
+                style = MaterialTheme.typography.titleLarge, modifier = Modifier.clickable { onRepeat() }.padding(8.dp))
         }
-        Spacer(Modifier.weight(1f))
+
+        if (queueVisible) {
+            Spacer(Modifier.height(30.dp))
+            HorizontalDivider(color = Panel)
+            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Queue", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Up next · ${queueTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelMedium)
+                }
+                Text(if (shuffleEnabled) "Shuffle on" else "Shuffle", color = if (shuffleEnabled) Accent else Muted,
+                    modifier = Modifier.clickable { onShuffle() }.padding(8.dp))
+                Text("Clear", color = Muted, modifier = Modifier.clickable { onClearQueue() }.padding(8.dp))
+            }
+            if (queueTracks.isEmpty()) {
+                Text("Your queue is empty. Add songs from your library to see them here.", color = Muted,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp))
+            } else {
+                queueTracks.forEachIndexed { index, queuedTrack ->
+                    val itemKey = queueKeys.getOrNull(index) ?: -1L
+                    QueueTrackRow(
+                        itemKey = itemKey,
+                        track = queuedTrack,
+                        isCurrent = false,
+                        onPlay = { if (itemKey >= 0L) onPlayQueued(itemKey) },
+                        onRemove = { if (itemKey >= 0L) onRemoveQueued(itemKey) },
+                        onMove = { direction -> if (itemKey >= 0L) onMoveQueued(itemKey, direction) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+        } else {
+            Spacer(Modifier.height(28.dp))
+        }
     }
 }
 
