@@ -18,6 +18,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -210,16 +212,41 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         showQueue = false
     }
 
+    fun mediaItemFor(track: Track): MediaItem =
+        MediaItem.Builder()
+            .setUri(track.uri)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album).setArtworkUri(track.artworkUri).build())
+            .build()
+
+    // Library additions go to the end of the queue, like a conventional "Add to queue" action.
     fun enqueue(track: Track) {
         if (player.mediaItemCount == 0) {
             playTrack(track, listOf(track))
         } else {
-            val index = (player.currentMediaItemIndex + 1).coerceAtMost(queue.size)
-            queue.add(index, track)
-            player.addMediaItem(index, MediaItem.Builder()
-                .setUri(track.uri)
-                .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album).setArtworkUri(track.artworkUri).build())
-                .build())
+            queue.add(track)
+            player.addMediaItem(player.mediaItemCount, mediaItemFor(track))
+        }
+    }
+
+    fun moveQueueItem(from: Int, to: Int) {
+        if (from == to || from !in queue.indices || to !in queue.indices || from >= player.mediaItemCount || to >= player.mediaItemCount) return
+        player.moveMediaItem(from, to)
+        val moved = queue.removeAt(from)
+        queue.add(to, moved)
+    }
+
+    fun removeQueueItem(index: Int) {
+        if (index !in queue.indices || index >= player.mediaItemCount) return
+        val removingCurrent = index == player.currentMediaItemIndex
+        player.removeMediaItem(index)
+        queue.removeAt(index)
+        if (queue.isEmpty()) {
+            currentTrack = null
+            playing = false
+            position = 0L
+            duration = 0L
+        } else if (removingCurrent) {
+            currentTrack = queue.getOrNull(player.currentMediaItemIndex)
         }
     }
 
@@ -354,16 +381,16 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         Text("Close", color = Accent, modifier = Modifier.clickable { showQueue = false })
                     }
                     queue.toList().forEachIndexed { index, track ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (index == player.currentMediaItemIndex) "♫" else "♪", color = Accent, modifier = Modifier.width(24.dp))
-                            Column(Modifier.weight(1f).clickable { if (index < player.mediaItemCount) { player.seekToDefaultPosition(index); player.play() } }) {
-                                Text(track.title, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(track.artist, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        QueueTrackRow(
+                            track = track,
+                            isCurrent = index == player.currentMediaItemIndex,
+                            onPlay = { if (index < player.mediaItemCount) { player.seekToDefaultPosition(index); player.play() } },
+                            onRemove = { removeQueueItem(index) },
+                            onMove = { direction ->
+                                val destination = (index + direction).coerceIn(0, queue.lastIndex)
+                                moveQueueItem(index, destination)
                             }
-                            Text("↑", color = if (index > 0) Accent else Muted, modifier = Modifier.clickable { if (index > 0 && index < player.mediaItemCount) { player.moveMediaItem(index, index - 1); val item = queue.removeAt(index); queue.add(index - 1, item) } }.padding(horizontal = 7.dp))
-                            Text("↓", color = if (index < queue.lastIndex) Accent else Muted, modifier = Modifier.clickable { if (index < queue.lastIndex && index < player.mediaItemCount) { player.moveMediaItem(index, index + 1); val item = queue.removeAt(index); queue.add(index + 1, item) } }.padding(horizontal = 7.dp))
-                            Text("×", color = Muted, modifier = Modifier.clickable { if (index < player.mediaItemCount) player.removeMediaItem(index); queue.removeAt(index) }.padding(horizontal = 7.dp))
-                        }
+                        )
                     }
                 }
             }
@@ -459,6 +486,69 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             dismissButton = { TextButton(onClick = { createPlaylist = false }) { Text("Cancel") } }
         )
     }
+}
+
+@Composable
+private fun QueueTrackRow(
+    track: Track,
+    isCurrent: Boolean,
+    onPlay: () -> Unit,
+    onRemove: () -> Unit,
+    onMove: (Int) -> Unit
+) {
+    val density = LocalDensity.current
+    val dragThreshold = with(density) { 58.dp.toPx() }
+    var verticalDrag by remember(track.id) { mutableFloatStateOf(0f) }
+    var horizontalDrag by remember(track.id) { mutableFloatStateOf(0f) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .pointerInput(track.id) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { verticalDrag = 0f },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        verticalDrag += amount.y
+                        if (verticalDrag >= dragThreshold) {
+                            onMove(1)
+                            verticalDrag -= dragThreshold
+                        } else if (verticalDrag <= -dragThreshold) {
+                            onMove(-1)
+                            verticalDrag += dragThreshold
+                        }
+                    },
+                    onDragEnd = { verticalDrag = 0f },
+                    onDragCancel = { verticalDrag = 0f }
+                )
+            }
+            .pointerInput(track.id) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        horizontalDrag += amount
+                    },
+                    onDragEnd = {
+                        if (horizontalDrag < -64f) onRemove()
+                        horizontalDrag = 0f
+                    },
+                    onDragCancel = { horizontalDrag = 0f }
+                )
+            }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("⠿", color = Muted, modifier = Modifier.padding(end = 10.dp))
+        Column(Modifier.weight(1f).clickable(onClick = onPlay)) {
+            Text(track.title, color = if (isCurrent) Accent else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, color = Muted, style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(if (isCurrent) "♫" else "≡", color = if (isCurrent) Accent else Muted,
+            modifier = Modifier.padding(horizontal = 8.dp))
+    }
+    HorizontalDivider(color = Panel)
 }
 
 @Composable
