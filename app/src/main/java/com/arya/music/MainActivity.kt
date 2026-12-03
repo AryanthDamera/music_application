@@ -182,6 +182,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
 
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
+            player.shuffleModeEnabled = libraryPreferences.loadShuffleEnabled()
+            player.repeatMode = libraryPreferences.loadRepeatMode()
             tracks.clear()
             tracks.addAll(scanAudio(context))
             favorites.clear()
@@ -240,8 +242,14 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { shuffleEnabled = shuffleModeEnabled }
-            override fun onRepeatModeChanged(newRepeatMode: Int) { repeatMode = newRepeatMode }
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                shuffleEnabled = shuffleModeEnabled
+                libraryPreferences.savePlaybackModes(shuffleModeEnabled, player.repeatMode)
+            }
+            override fun onRepeatModeChanged(newRepeatMode: Int) {
+                repeatMode = newRepeatMode
+                libraryPreferences.savePlaybackModes(player.shuffleModeEnabled, newRepeatMode)
+            }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 currentTrack = queue.getOrNull(player.currentMediaItemIndex)
                 libraryPreferences.saveQueue(queue.map { it.id }, player.currentMediaItemIndex, player.currentPosition)
