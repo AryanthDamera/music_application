@@ -15,6 +15,9 @@ import com.arya.music.ui.components.formatTime
 import com.arya.music.ui.player.MiniPlayer
 import com.arya.music.ui.player.NowPlayingScreen
 import com.arya.music.ui.playlists.PlaylistTrackRow
+import com.arya.music.ui.library.AlbumLibraryScreen
+import com.arya.music.ui.library.ArtistLibraryScreen
+import com.arya.music.player.mediaItemFor
 
 import android.Manifest
 import android.content.ComponentName
@@ -213,13 +216,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             if (player.mediaItemCount == 0 && restoredQueue.isNotEmpty()) {
                 val restoreIndex = prefs.getInt("queue_index", 0).coerceIn(0, restoredQueue.lastIndex)
                 val restorePosition = prefs.getLong("queue_position", 0L).coerceAtLeast(0L)
-                player.setMediaItems(restoredQueue.map { track ->
-                    MediaItem.Builder()
-                        .setMediaId(track.id.toString())
-                        .setUri(track.uri)
-                        .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album).setArtworkUri(track.artworkUri).build())
-                        .build()
-                }, restoreIndex, restorePosition)
+                player.setMediaItems(restoredQueue.map(::mediaItemFor), restoreIndex, restorePosition)
                 player.prepare()
             }
             currentTrack = restoredQueue.getOrNull(player.currentMediaItemIndex.coerceAtLeast(0))
@@ -280,26 +277,13 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         queueKeys.clear()
         selected.forEach { item -> queue.add(item); queueKeys.add(nextQueueKey++) }
         val start = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-        player.setMediaItems(queue.map { trackItem ->
-            MediaItem.Builder()
-                .setMediaId(trackItem.id.toString())
-                .setUri(trackItem.uri)
-                .setMediaMetadata(MediaMetadata.Builder().setTitle(trackItem.title).setArtist(trackItem.artist).setAlbumTitle(trackItem.album).setArtworkUri(trackItem.artworkUri).build())
-                .build()
-        }, start, 0L)
+        player.setMediaItems(queue.map(::mediaItemFor), start, 0L)
         player.prepare()
         player.play()
         currentTrack = track
         saveQueue()
         showQueue = false
     }
-
-    fun mediaItemFor(track: Track): MediaItem =
-        MediaItem.Builder()
-            .setMediaId(track.id.toString())
-            .setUri(track.uri)
-            .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album).setArtworkUri(track.artworkUri).build())
-            .build()
 
     // Library additions go to the end of the queue, like a conventional "Add to queue" action.
     fun enqueue(track: Track) {
@@ -528,59 +512,18 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     }
                 }
             } else if (tab == "Albums") {
-                Text("Browse albums", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
-                val albums = tracks
-                    .groupBy { libraryGroupKey(it.album) }
-                    .values
-                    .map { groupedTracks -> (groupedTracks.first().album.trim().ifBlank { "Unknown album" }) to groupedTracks }
-                    .sortedBy { it.first.lowercase(Locale.ROOT) }
-                LazyColumn(Modifier.weight(1f)) {
-                    itemsIndexed(albums, key = { _, item -> libraryGroupKey(item.first) }) { _, item ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                                .background(Panel, RoundedCornerShape(16.dp))
-                                .clickable { selectedAlbum = item.first; tab = "Album detail" }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AlbumArtwork(context, item.second.firstOrNull()?.artworkUri, Modifier.size(58.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(item.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${item.second.firstOrNull()?.artist ?: "Unknown artist"} · ${item.second.size} tracks", color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                            }
-                            Text("▶", color = Accent, modifier = Modifier.clickable { item.second.firstOrNull()?.let { playTrack(it, item.second) } }.padding(10.dp))
-                        }
-                    }
-                }
+                AlbumLibraryScreen(
+                    context = context,
+                    tracks = tracks,
+                    onAlbumSelected = { selectedAlbum = it; tab = "Album detail" },
+                    onPlayAlbum = { albumTracks -> albumTracks.firstOrNull()?.let { playTrack(it, albumTracks) } }
+                )
             } else if (tab == "Artists") {
-                Text("Browse artists", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
-                val artists = tracks
-                    .groupBy { libraryGroupKey(it.artist) }
-                    .values
-                    .map { groupedTracks -> (groupedTracks.first().artist.trim().ifBlank { "Unknown artist" }) to groupedTracks }
-                    .sortedBy { it.first.lowercase(Locale.ROOT) }
-                LazyColumn(Modifier.weight(1f)) {
-                    itemsIndexed(artists, key = { _, item -> libraryGroupKey(item.first) }) { _, item ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                                .background(Panel, RoundedCornerShape(16.dp))
-                                .clickable { selectedArtist = item.first; tab = "Artist detail" }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(Modifier.size(54.dp).background(Ink, RoundedCornerShape(27.dp)), contentAlignment = Alignment.Center) {
-                                Text("♫", color = Accent, style = MaterialTheme.typography.titleLarge)
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(item.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${item.second.size} tracks", color = Muted, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Text("▶", color = Accent, modifier = Modifier.clickable { item.second.firstOrNull()?.let { playTrack(it, item.second) } }.padding(10.dp))
-                        }
-                    }
-                }
+                ArtistLibraryScreen(
+                    tracks = tracks,
+                    onArtistSelected = { selectedArtist = it; tab = "Artist detail" },
+                    onPlayArtist = { artistTracks -> artistTracks.firstOrNull()?.let { playTrack(it, artistTracks) } }
+                )
             } else {
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (tab == "Favorites") "Liked songs" else "Your library", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
