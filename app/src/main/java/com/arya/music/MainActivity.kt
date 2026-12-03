@@ -348,9 +348,9 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     val queueStartIndex = (player.currentMediaItemIndex + 1).coerceIn(0, queue.size)
     val upcomingQueue = queue.drop(queueStartIndex)
 
-    Box(Modifier.fillMaxSize()) {
-        Surface(Modifier.fillMaxSize(), color = Ink) {
-        Column(
+    Surface(Modifier.fillMaxSize(), color = Ink) {
+        Box(Modifier.fillMaxSize()) {
+            Column(
             Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 18.dp)
@@ -628,16 +628,16 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 }
             }
             Spacer(Modifier.height(4.dp))
+            }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 88.dp)
+            )
         }
-        }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 88.dp)
-        )
     }
 
     if (showNowPlaying && currentTrack != null) {
