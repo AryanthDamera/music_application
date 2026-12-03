@@ -82,7 +82,7 @@ fun MiniPlayer(
 ) {
     Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).clickable { onOpen() }.padding(horizontal = 12.dp, vertical = 9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AlbumArtwork(context, track.artworkUri, Modifier.size(44.dp).background(Ink, RoundedCornerShape(10.dp)))
+            AlbumArtwork(context, track.artworkUri, Modifier.size(44.dp).background(Ink, RoundedCornerShape(10.dp)), fallbackAudioUri = track.uri)
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
