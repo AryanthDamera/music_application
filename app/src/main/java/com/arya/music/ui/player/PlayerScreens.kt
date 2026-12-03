@@ -191,6 +191,7 @@ fun NowPlayingScreen(
 ) {
     val scrollState = rememberScrollState()
     var verticalDrag by remember { mutableFloatStateOf(0f) }
+    var dismissing by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val dismissThreshold = with(density) { 112.dp.toPx() }
     val dismissDistance = with(density) { 760.dp.toPx() }
@@ -215,26 +216,28 @@ fun NowPlayingScreen(
 
             override suspend fun onPreFling(available: Velocity): Velocity {
                 val drag = verticalDrag
-                if (drag > 0f) {
+                if (drag > 0f && !dismissing) {
                     val shouldDismiss = drag >= dismissThreshold ||
                         (available.y > 1250f && drag >= dismissThreshold * 0.2f)
                     val animation = Animatable(drag)
                     if (shouldDismiss) {
+                        // Complete one continuous finger-led movement, then request
+                        // dismissal once. The parent performs only a fade on exit.
+                        dismissing = true
                         animation.animateTo(
                             dismissDistance,
                             animationSpec = androidx.compose.animation.core.tween(
-                                durationMillis = 210,
+                                durationMillis = 190,
                                 easing = androidx.compose.animation.core.FastOutSlowInEasing
                             )
                         ) { verticalDrag = value }
-                        verticalDrag = 0f
                         onBack()
                     } else {
                         animation.animateTo(
                             0f,
                             animationSpec = spring(
-                                dampingRatio = 0.82f,
-                                stiffness = 360f
+                                dampingRatio = 0.86f,
+                                stiffness = 320f
                             )
                         ) { verticalDrag = value }
                         verticalDrag = 0f
@@ -260,7 +263,12 @@ fun NowPlayingScreen(
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("⌄", color = androidx.compose.ui.graphics.Color.White,
                     style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.clickable { onBack() }.padding(end = 14.dp))
+                    modifier = Modifier.clickable {
+                        if (!dismissing) {
+                            dismissing = true
+                            onBack()
+                        }
+                    }.padding(end = 14.dp))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (sourceTitle == "Your library") "PLAYING FROM" else "PLAYING FROM PLAYLIST",
                         color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f),
