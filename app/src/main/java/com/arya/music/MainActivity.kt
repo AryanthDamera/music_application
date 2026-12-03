@@ -22,7 +22,6 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.animateItemPlacement
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
@@ -561,7 +560,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                             val absoluteIndex = queueStartIndex + index
                             QueueTrackRow(
                                 itemKey = queueKeys[absoluteIndex],
-                                modifier = Modifier.animateItemPlacement(),
+                                modifier = Modifier,
                                 track = track,
                                 isCurrent = false,
                                 onPlay = { if (absoluteIndex < player.mediaItemCount) { player.seekToDefaultPosition(absoluteIndex); player.play() } },
