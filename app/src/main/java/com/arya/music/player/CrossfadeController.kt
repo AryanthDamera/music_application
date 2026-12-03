@@ -43,7 +43,7 @@ class CrossfadeController(
         override fun run() {
             if (released) return
             update()
-            handler.postDelayed(this, 40L)
+            handler.postDelayed(this, 20L)
         }
     }
 
