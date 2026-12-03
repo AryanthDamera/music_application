@@ -807,39 +807,43 @@ private fun PlaylistTrackRow(
     val density = LocalDensity.current
     val dragThreshold = with(density) { 58.dp.toPx() }
     val removeThreshold = with(density) { 72.dp.toPx() }
+    val scope = rememberCoroutineScope()
     val latestOnMove by rememberUpdatedState(onMove)
     val latestOnRemove by rememberUpdatedState(onRemove)
-    var verticalDrag by remember(track.id) { mutableFloatStateOf(0f) }
-    var horizontalDrag by remember(track.id) { mutableFloatStateOf(0f) }
+    var verticalOffset by remember(track.id) { mutableFloatStateOf(0f) }
+    var horizontalOffset by remember(track.id) { mutableFloatStateOf(0f) }
 
     Row(
         Modifier.fillMaxWidth()
+            .graphicsLayer { translationY = verticalOffset; translationX = horizontalOffset }
             .pointerInput(track.id) {
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { verticalDrag = 0f },
+                    onDragStart = { verticalOffset = 0f },
                     onDrag = { change, amount ->
                         change.consume()
-                        verticalDrag += amount.y
-                        if (verticalDrag >= dragThreshold) {
-                            latestOnMove(1)
-                            verticalDrag -= dragThreshold
-                        } else if (verticalDrag <= -dragThreshold) {
-                            latestOnMove(-1)
-                            verticalDrag += dragThreshold
-                        }
+                        verticalOffset += amount.y
+                        if (verticalOffset >= dragThreshold) { latestOnMove(1); verticalOffset -= dragThreshold }
+                        else if (verticalOffset <= -dragThreshold) { latestOnMove(-1); verticalOffset += dragThreshold }
                     },
-                    onDragEnd = { verticalDrag = 0f },
-                    onDragCancel = { verticalDrag = 0f }
+                    onDragEnd = { scope.launch { Animatable(verticalOffset).animateTo(0f, spring()) { verticalOffset = value } } },
+                    onDragCancel = { scope.launch { Animatable(verticalOffset).animateTo(0f, spring()) { verticalOffset = value } } }
                 )
             }
             .pointerInput(track.id) {
                 detectHorizontalDragGestures(
-                    onHorizontalDrag = { change, amount -> change.consume(); horizontalDrag += amount },
+                    onDragStart = { horizontalOffset = 0f },
+                    onHorizontalDrag = { change, amount -> change.consume(); horizontalOffset += amount },
                     onDragEnd = {
-                        if (horizontalDrag < -removeThreshold) latestOnRemove()
-                        horizontalDrag = 0f
+                        if (horizontalOffset < -removeThreshold) {
+                            scope.launch {
+                                Animatable(horizontalOffset).animateTo(-size.width.toFloat(), spring()) { horizontalOffset = value }
+                                latestOnRemove()
+                            }
+                        } else {
+                            scope.launch { Animatable(horizontalOffset).animateTo(0f, spring()) { horizontalOffset = value } }
+                        }
                     },
-                    onDragCancel = { horizontalDrag = 0f }
+                    onDragCancel = { scope.launch { Animatable(horizontalOffset).animateTo(0f, spring()) { horizontalOffset = value } } }
                 )
             }
             .padding(vertical = 9.dp),
@@ -863,21 +867,38 @@ private fun TrackRow(
     track: Track, isCurrent: Boolean, isFavorite: Boolean,
     onClick: () -> Unit, onFavorite: () -> Unit, onQueue: () -> Unit, onPlaylist: () -> Unit
 ) {
-    val swipeThreshold = with(LocalDensity.current) { 72.dp.toPx() }
+    val density = LocalDensity.current
+    val swipeThreshold = with(density) { 72.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    val latestOnQueue by rememberUpdatedState(onQueue)
+    val latestOnPlaylist by rememberUpdatedState(onPlaylist)
     var dragDistance by remember(track.id) { mutableFloatStateOf(0f) }
+    var horizontalOffset by remember(track.id) { mutableFloatStateOf(0f) }
     Column {
         Row(
-            Modifier.fillMaxWidth().pointerInput(track.id) {
-                detectHorizontalDragGestures(
-                    onHorizontalDrag = { change, delta -> change.consume(); dragDistance += delta },
-                    onDragEnd = {
-                        if (dragDistance > swipeThreshold) onQueue()
-                        else if (dragDistance < -swipeThreshold) onPlaylist()
-                        dragDistance = 0f
-                    },
-                    onDragCancel = { dragDistance = 0f }
-                )
-            }.clickable(onClick = onClick).padding(vertical = 10.dp),
+            Modifier.fillMaxWidth()
+                .graphicsLayer { translationX = horizontalOffset }
+                .pointerInput(track.id) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragDistance = 0f; horizontalOffset = 0f },
+                        onHorizontalDrag = { change, delta -> change.consume(); dragDistance += delta; horizontalOffset = dragDistance },
+                        onDragEnd = {
+                            val distance = dragDistance
+                            if (distance > swipeThreshold || distance < -swipeThreshold) {
+                                scope.launch {
+                                    val target = if (distance > 0) size.width.toFloat() else -size.width.toFloat()
+                                    Animatable(horizontalOffset).animateTo(target, spring(dampingRatio = 0.82f, stiffness = 500f)) { horizontalOffset = value }
+                                    if (distance > 0) latestOnQueue() else latestOnPlaylist()
+                                    horizontalOffset = 0f
+                                    dragDistance = 0f
+                                }
+                            } else {
+                                scope.launch { Animatable(horizontalOffset).animateTo(0f, spring()) { horizontalOffset = value }; dragDistance = 0f }
+                            }
+                        },
+                        onDragCancel = { scope.launch { Animatable(horizontalOffset).animateTo(0f, spring()) { horizontalOffset = value }; dragDistance = 0f } }
+                    )
+                }.clickable(onClick = onClick).padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.size(46.dp).background(Panel, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
