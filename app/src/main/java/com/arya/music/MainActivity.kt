@@ -302,20 +302,25 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     }
 
     fun removeQueueItem(index: Int) {
-        if (index !in queue.indices || index >= player.mediaItemCount) return
-        val removingCurrent = index == player.currentMediaItemIndex
-        player.removeMediaItem(index)
-        queue.removeAt(index)
-        queueKeys.removeAt(index)
-        if (queue.isEmpty()) {
-            currentTrack = null
-            playing = false
-            position = 0L
-            duration = 0L
-        } else if (removingCurrent) {
-            currentTrack = queue.getOrNull(player.currentMediaItemIndex)
+        // The queue screen only removes upcoming items. Resolve and validate the
+        // live index immediately before touching ExoPlayer to avoid stale swipe callbacks.
+        val currentIndex = player.currentMediaItemIndex
+        if (index !in queue.indices || index !in 0 until player.mediaItemCount) return
+        if (currentIndex >= 0 && index <= currentIndex) return
+        if (queue.size != player.mediaItemCount || queueKeys.size != queue.size) return
+
+        runCatching {
+            player.removeMediaItem(index)
+            queue.removeAt(index)
+            queueKeys.removeAt(index)
+            if (queue.isEmpty()) {
+                currentTrack = null
+                playing = false
+                position = 0L
+                duration = 0L
+            }
+            saveQueue()
         }
-        saveQueue()
     }
 
     val visibleTracks = (if (tab == "Favorites") tracks.filter { it.id in favorites } else tracks)
