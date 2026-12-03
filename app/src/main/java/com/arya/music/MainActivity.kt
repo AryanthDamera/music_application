@@ -4,7 +4,8 @@ import com.arya.music.data.LibraryPreferences
 import com.arya.music.data.Track
 import com.arya.music.data.scanAudio
 import com.arya.music.data.albumGroupKey
-import com.arya.music.data.artistGroupKey
+import com.arya.music.data.artistNames
+import com.arya.music.data.artistNameKey
 import com.arya.music.ui.theme.Ink
 import com.arya.music.ui.theme.Panel
 import com.arya.music.ui.theme.Accent
@@ -181,7 +182,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var selectedPlaylist by remember { mutableStateOf<String?>(null) }
     var selectedAlbum by remember { mutableStateOf<Track?>(null) }
-    var selectedArtist by remember { mutableStateOf<Track?>(null) }
+    var selectedArtistName by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(hasPermission) {
         if (hasPermission) {
@@ -550,12 +551,12 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                             onQueue = { enqueue(track) }, onPlaylist = { trackToAdd = track })
                     }
                 }
-            } else if (tab == "Artist detail" && selectedArtist != null) {
-                val artistTracks = tracks.filter { artistGroupKey(it) == artistGroupKey(selectedArtist!!) }
+            } else if (tab == "Artist detail" && selectedArtistName != null) {
+                val artistTracks = tracks.filter { track -> artistNames(track).any { artistNameKey(it) == artistNameKey(selectedArtistName!!) } }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedArtist = null; tab = "Artists" }.padding(8.dp))
+                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedArtistName = null; tab = "Artists" }.padding(8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(selectedArtist!!.artist, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(selectedArtistName!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${artistTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
                     Text("Play", color = Accent, modifier = Modifier.clickable { artistTracks.firstOrNull()?.let { playTrack(it, artistTracks) } }.padding(8.dp))
@@ -580,7 +581,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 ArtistLibraryScreen(
                     tracks = tracks,
                     modifier = Modifier.weight(1f),
-                    onArtistSelected = { selectedArtist = it; tab = "Artist detail" },
+                    onArtistSelected = { artistName, _ -> selectedArtistName = artistName; tab = "Artist detail" },
                     onPlayArtist = { artistTracks -> artistTracks.firstOrNull()?.let { playTrack(it, artistTracks) } }
                 )
             } else {
@@ -637,7 +638,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                             tab = destination
                             if (destination != "Playlists") selectedPlaylist = null
                             if (destination != "Albums") selectedAlbum = null
-                            if (destination != "Artists") selectedArtist = null
+                            if (destination != "Artists") selectedArtistName = null
                         },
                         icon = { Text(symbol, style = MaterialTheme.typography.titleLarge) },
                         label = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
