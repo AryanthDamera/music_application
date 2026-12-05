@@ -80,7 +80,8 @@ fun PlaylistTrackRow(
     isEditing: Boolean,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
-    onMove: (Int) -> Unit
+    onMove: (Int) -> Unit,
+    allowRemove: Boolean = true
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -110,8 +111,8 @@ fun PlaylistTrackRow(
                     )
                 }
             }
-            .pointerInput(track.id) {
-                detectHorizontalDragGestures(
+            .pointerInput(track.id, allowRemove) {
+                if (allowRemove) detectHorizontalDragGestures(
                     onDragStart = { horizontalOffset = 0f },
                     onHorizontalDrag = { change, amount -> change.consume(); horizontalOffset += amount },
                     onDragEnd = {
@@ -140,7 +141,7 @@ fun PlaylistTrackRow(
             Text(track.artist, color = Muted, style = MaterialTheme.typography.labelSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text("×", color = Muted, modifier = Modifier.clickable(onClick = onRemove).padding(10.dp))
+        if (allowRemove) Text("×", color = Muted, modifier = Modifier.clickable(onClick = onRemove).padding(10.dp))
     }
     HorizontalDivider(color = Panel)
 }
