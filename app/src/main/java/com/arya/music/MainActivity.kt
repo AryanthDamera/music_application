@@ -763,8 +763,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         },
                         icon = {
                             Text(
-                                symbol,
-                                color = if (selected) Accent else Muted,
+                                text = symbol + if (destination == "Favorites") "\uFE0E" else "",
+                                color = if (destination == "Favorites") Accent else if (selected) Accent else Muted,
                                 style = MaterialTheme.typography.titleLarge
                             )
                         },
