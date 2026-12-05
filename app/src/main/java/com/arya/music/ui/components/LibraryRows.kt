@@ -6,7 +6,9 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.database.Cursor
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -331,27 +333,25 @@ fun SmoothSeekBar(
     position: Long,
     duration: Long,
     onSeek: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isPlaying: Boolean = false
 ) {
     var sliderPosition by remember { mutableFloatStateOf(position.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
-    var pendingSeek by remember { mutableStateOf<Long?>(null) }
     val maxPosition = duration.coerceAtLeast(1L).toFloat()
 
-    LaunchedEffect(position, isDragging, pendingSeek, maxPosition) {
-        if (!isDragging) {
-            val target = pendingSeek
-            if (target == null || abs(position - target) <= 1_500L) {
-                sliderPosition = position.coerceIn(0L, duration.coerceAtLeast(0L)).toFloat()
-                pendingSeek = null
-            } else {
-                // Give the player time to apply the seek before correcting the thumb.
-                delay(900)
-                if (!isDragging) {
-                    sliderPosition = position.coerceIn(0L, duration.coerceAtLeast(0L)).toFloat()
-                    pendingSeek = null
-                }
-            }
+    // The screen-level player state is intentionally sampled infrequently so it
+    // cannot cause the entire library list to recompose. Animate this control locally.
+    LaunchedEffect(position, isDragging, isPlaying) {
+        if (!isDragging && (!isPlaying || abs(position - sliderPosition.toLong()) > 2_500L)) {
+            sliderPosition = position.coerceIn(0L, duration.coerceAtLeast(0L)).toFloat()
+        }
+    }
+
+    LaunchedEffect(isPlaying, isDragging, duration) {
+        while (isPlaying && !isDragging) {
+            delay(33L)
+            sliderPosition = (sliderPosition + 33f).coerceAtMost(duration.coerceAtLeast(0L).toFloat())
         }
     }
 
@@ -363,7 +363,6 @@ fun SmoothSeekBar(
         },
         onValueChangeFinished = {
             val target = sliderPosition.toLong().coerceIn(0L, duration.coerceAtLeast(0L))
-            pendingSeek = target
             onSeek(target)
             isDragging = false
         },
@@ -372,8 +371,47 @@ fun SmoothSeekBar(
     )
 }
 
-@Composable
+private val artworkBitmapCache = object : LruCache<String, Bitmap>(12 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+}
 
+private fun decodeSampledArtwork(openStream: () -> java.io.InputStream?): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    runCatching { openStream()?.use { BitmapFactory.decodeStream(it, null, bounds) } }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    var sampleSize = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 256) {
+        sampleSize *= 2
+    }
+    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    return runCatching {
+        openStream()?.use { BitmapFactory.decodeStream(it, null, options) }
+    }.getOrNull()
+}
+
+private fun decodeEmbeddedArtwork(context: Context, audioUri: Uri): Bitmap? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, audioUri)
+        val bytes = retriever.embeddedPicture ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 256) sampleSize *= 2
+        BitmapFactory.decodeByteArray(
+            bytes, 0, bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        )
+    } catch (_: Exception) {
+        null
+    } finally {
+        retriever.release()
+    }
+}
+
+@Composable
 fun AlbumArtwork(
     context: Context,
     uri: Uri?,
@@ -384,29 +422,24 @@ fun AlbumArtwork(
         mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     }
     LaunchedEffect(uri, fallbackAudioUri) {
+        val cacheKey = uri?.toString() ?: fallbackAudioUri?.toString()
         artwork = withContext(Dispatchers.IO) {
-            // First try MediaStore's album-art URI. Some Android versions/devices reject it,
-            // so fall back to the embedded picture stored inside the actual audio file.
-            val fromAlbumUri = uri?.let { artworkUri ->
-                runCatching {
-                    context.contentResolver.openInputStream(artworkUri)?.use { stream ->
-                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+            val cached = cacheKey?.let(artworkBitmapCache::get)
+            val bitmap = cached ?: run {
+                val fromAlbumUri = uri?.let { artworkUri ->
+                    decodeSampledArtwork {
+                        context.contentResolver.openInputStream(artworkUri)
                     }
-                }.getOrNull()
+                }
+                val decoded = fromAlbumUri ?: fallbackAudioUri?.let { audioUri ->
+                    decodeEmbeddedArtwork(context, audioUri)
+                }
+                if (decoded != null && cacheKey != null) {
+                    artworkBitmapCache.put(cacheKey, decoded)
+                }
+                decoded
             }
-            fromAlbumUri ?: fallbackAudioUri?.let { audioUri ->
-                runCatching {
-                    val retriever = MediaMetadataRetriever()
-                    try {
-                        retriever.setDataSource(context, audioUri)
-                        retriever.embeddedPicture?.let { bytes ->
-                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                        }
-                    } finally {
-                        retriever.release()
-                    }
-                }.getOrNull()
-            }
+            bitmap?.asImageBitmap()
         }
     }
     Box(modifier.background(Panel, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
