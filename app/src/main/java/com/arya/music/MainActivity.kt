@@ -73,6 +73,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -464,7 +465,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         },
                         color = Muted,
                         style = MaterialTheme.typography.labelSmall,
-                        letterSpacing = androidx.compose.ui.unit.sp(1.1f)
+                        letterSpacing = 1.1f.sp
                     )
                 }
                 Surface(
@@ -499,7 +500,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         color = Muted,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = androidx.compose.ui.unit.sp(1.2f)
+                        letterSpacing = 1.2f.sp
                     )
                     Text(
                         if (reverseSort) "Z–A  ↕" else "A–Z  ↕",
