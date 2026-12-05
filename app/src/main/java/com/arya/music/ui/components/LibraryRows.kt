@@ -277,7 +277,7 @@ fun TrackRow(
             Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Accent else Muted,
                 modifier = Modifier.size(38.dp).clickable { onFavorite() }, style = MaterialTheme.typography.titleMedium)
             Text("＋", color = Accent, modifier = Modifier.size(38.dp).clickable { onQueue() }, style = MaterialTheme.typography.titleMedium)
-            Text("⋮", color = Muted, modifier = Modifier.size(34.dp).clickable { onPlaylist() }, style = MaterialTheme.typography.titleMedium)
+            Text("⋮", color = Muted, modifier = Modifier.size(30.dp).offset(x = 4.dp).clickable { onPlaylist() }, style = MaterialTheme.typography.bodyLarge)
         }
         HorizontalDivider(color = Panel)
     }
