@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -82,7 +83,10 @@ fun PlaylistTrackRow(
     onRemove: () -> Unit,
     onMove: (Int) -> Unit,
     onQueue: () -> Unit = {},
-    allowRemove: Boolean = true
+    allowRemove: Boolean = true,
+    isSelectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onSelect: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -97,6 +101,8 @@ fun PlaylistTrackRow(
 
     Row(
         Modifier.fillMaxWidth()
+            .background(if (isSelected) Accent.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(12.dp))
+            .combinedClickable(onClick = { if (isSelectionMode) onSelect() else onPlay() }, onLongClick = onSelect)
             .graphicsLayer { translationY = verticalOffset; translationX = horizontalOffset }
             .pointerInput(track.id, isEditing) {
                 if (isEditing) {
@@ -141,14 +147,13 @@ fun PlaylistTrackRow(
         if (isEditing) Text("⠿", color = Accent, modifier = Modifier.padding(end = 10.dp))
         AlbumArtwork(context, track.artworkUri, Modifier.size(44.dp), fallbackAudioUri = track.uri)
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f).clickable(onClick = onPlay)) {
+        Column(Modifier.weight(1f)) {
             Text(track.title, color = if (isCurrent) Accent else MaterialTheme.colorScheme.onSurface,
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.artist, color = Muted, style = MaterialTheme.typography.labelSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (allowRemove) Text("×", color = Muted, modifier = Modifier.clickable(onClick = onRemove).padding(10.dp))
     }
     HorizontalDivider(color = Panel)
 }
