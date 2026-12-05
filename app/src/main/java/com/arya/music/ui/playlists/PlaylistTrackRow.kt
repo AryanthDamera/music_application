@@ -81,6 +81,7 @@ fun PlaylistTrackRow(
     onPlay: () -> Unit,
     onRemove: () -> Unit,
     onMove: (Int) -> Unit,
+    onQueue: () -> Unit = {},
     allowRemove: Boolean = true
 ) {
     val context = LocalContext.current
@@ -90,6 +91,7 @@ fun PlaylistTrackRow(
     val scope = rememberCoroutineScope()
     val latestOnMove by rememberUpdatedState(onMove)
     val latestOnRemove by rememberUpdatedState(onRemove)
+    val latestOnQueue by rememberUpdatedState(onQueue)
     var verticalOffset by remember(track.id) { mutableFloatStateOf(0f) }
     var horizontalOffset by remember(track.id) { mutableFloatStateOf(0f) }
 
@@ -111,17 +113,22 @@ fun PlaylistTrackRow(
                     )
                 }
             }
-            .pointerInput(track.id, allowRemove) {
-                if (allowRemove) detectHorizontalDragGestures(
+            .pointerInput(track.id, allowRemove, isEditing) {
+                if (!isEditing) detectHorizontalDragGestures(
                     onDragStart = { horizontalOffset = 0f },
                     onHorizontalDrag = { change, amount -> change.consume(); horizontalOffset += amount },
                     onDragEnd = {
-                        if (horizontalOffset < -removeThreshold) {
-                            scope.launch {
-                                Animatable(horizontalOffset).animateTo(-size.width.toFloat(), spring()) { horizontalOffset = value }
-                                latestOnRemove()
+                        val distance = horizontalOffset
+                        when {
+                            distance > dragThreshold -> latestOnQueue()
+                            allowRemove && distance < -removeThreshold -> {
+                                scope.launch {
+                                    Animatable(horizontalOffset).animateTo(-size.width.toFloat(), spring()) { horizontalOffset = value }
+                                    latestOnRemove()
+                                }
                             }
-                        } else {
+                        }
+                        if (distance >= -removeThreshold || !allowRemove) {
                             scope.launch { Animatable(horizontalOffset).animateTo(0f, spring()) { horizontalOffset = value } }
                         }
                     },
