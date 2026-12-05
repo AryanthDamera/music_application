@@ -63,6 +63,7 @@ import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.abs
 import com.arya.music.data.Track
+import com.arya.music.ui.components.FavoriteHeart
 import com.arya.music.ui.theme.Accent
 import com.arya.music.ui.theme.Ink
 import com.arya.music.ui.theme.Muted
@@ -299,9 +300,14 @@ fun NowPlayingScreen(
                     Text(track.artist, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f),
                         style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(if (isFavorite) "♥" else "♡", color = androidx.compose.ui.graphics.Color.White,
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.clickable { onFavorite() }.padding(start = 12.dp))
+                FavoriteHeart(
+                    isFavorite = isFavorite,
+                    onClick = onFavorite,
+                    modifier = Modifier.padding(start = 10.dp),
+                    likedColor = Accent,
+                    unlikedColor = androidx.compose.ui.graphics.Color.White,
+                    touchSize = 46.dp
+                )
             }
 
             Spacer(Modifier.height(18.dp))
