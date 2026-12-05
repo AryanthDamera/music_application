@@ -41,6 +41,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -199,6 +200,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<String?>(null) }
+    val selectedPlaylistNames = remember { mutableStateListOf<String>() }
+    var showDeleteSelectedPlaylists by remember { mutableStateOf(false) }
     var selectedPlaylist by remember { mutableStateOf<String?>(null) }
     var isEditingPlaylist by remember { mutableStateOf(false) }
     val selectedPlaylistTrackIds = remember { mutableStateListOf<Long>() }
@@ -574,6 +577,10 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             } else if (tab == "Playlists") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Your playlists", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    if (selectedPlaylistNames.isNotEmpty()) {
+                        Text("🗑", color = Accent, style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.clickable { showDeleteSelectedPlaylists = true }.padding(horizontal = 12.dp))
+                    }
                     Text("+ New", color = Accent, modifier = Modifier.clickable { createPlaylist = true }.padding(8.dp))
                 }
                 LazyColumn(Modifier.weight(1f)) {
@@ -581,7 +588,22 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         Row(
                             Modifier.fillMaxWidth()
                                 .padding(vertical = 5.dp)
-                                .background(Panel, RoundedCornerShape(16.dp))
+                                .background(if (playlist.first in selectedPlaylistNames) Accent.copy(alpha = 0.12f) else Panel, RoundedCornerShape(16.dp))
+                                .combinedClickable(
+                                    onClick = {
+                                        if (selectedPlaylistNames.isNotEmpty()) {
+                                            if (playlist.first in selectedPlaylistNames) selectedPlaylistNames.remove(playlist.first)
+                                            else selectedPlaylistNames.add(playlist.first)
+                                        } else {
+                                            selectedPlaylist = playlist.first
+                                            tab = "Playlist detail"
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (playlist.first in selectedPlaylistNames) selectedPlaylistNames.remove(playlist.first)
+                                        else selectedPlaylistNames.add(playlist.first)
+                                    }
+                                )
                                 .padding(horizontal = 14.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -590,15 +612,11 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                                 contentAlignment = Alignment.Center
                             ) { Text("♫", color = Accent, style = MaterialTheme.typography.headlineSmall) }
                             Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f).clickable {
-                                selectedPlaylist = playlist.first
-                                tab = "Playlist detail"
-                            }) {
+                            Column(Modifier.weight(1f)) {
                                 Text(playlist.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("${playlist.second.size} songs", color = Muted, style = MaterialTheme.typography.bodySmall)
                             }
                             Text("✎", color = Accent, modifier = Modifier.clickable { renameTarget = playlist.first; renameText = playlist.first }.padding(8.dp))
-                            Text("×", color = Muted, modifier = Modifier.clickable { deleteTarget = playlist.first }.padding(8.dp))
                         }
                     }
                 }
@@ -1059,6 +1077,27 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 }) { Text("Remove") }
             },
             dismissButton = { TextButton(onClick = { showDeleteSelectedPlaylistTracks = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showDeleteSelectedPlaylists) {
+        AlertDialog(
+            onDismissRequest = { showDeleteSelectedPlaylists = false },
+            title = { Text("Delete selected playlists?") },
+            text = { Text("Delete ${selectedPlaylistNames.size} selected playlist(s)? The music files will remain on your device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    playlists.removeAll { it.first in selectedPlaylistNames }
+                    if (selectedPlaylist in selectedPlaylistNames) {
+                        selectedPlaylist = null
+                        tab = "Playlists"
+                    }
+                    selectedPlaylistNames.clear()
+                    savePlaylists()
+                    showDeleteSelectedPlaylists = false
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteSelectedPlaylists = false }) { Text("Cancel") } }
         )
     }
 
