@@ -189,12 +189,17 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     // Handle Android/system back navigation for nested library pages before
     // allowing the Activity to finish. The full-screen player has highest priority.
     BackHandler(
-        enabled = showNowPlaying || tab in setOf("Artist detail", "Album detail", "Playlist detail")
+        enabled = showNowPlaying || tab in setOf("Settings", "Artist detail", "Album detail", "Playlist detail")
     ) {
         when {
             showNowPlaying -> {
                 showNowPlaying = false
                 showQueue = false
+            }
+            tab == "Settings" -> {
+                // Android system Back from Settings should return to the main library,
+                // not finish the Activity and close the app.
+                tab = "Songs"
             }
             tab == "Artist detail" -> {
                 selectedArtistName = null
