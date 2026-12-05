@@ -16,6 +16,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -282,7 +290,35 @@ fun TrackRow(
                 unlikedColor = Muted,
                 touchSize = 38.dp
             )
-            Text("＋", color = Accent, modifier = Modifier.size(38.dp).clickable { onQueue() }, style = MaterialTheme.typography.titleMedium)
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Accent.copy(alpha = 0.10f), CircleShape)
+                    .border(1.dp, Accent.copy(alpha = 0.24f), CircleShape)
+                    .clickable(onClick = onQueue)
+                    .semantics { contentDescription = "Add to queue" },
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(Modifier.size(15.dp)) {
+                    val stroke = 1.8.dp.toPx()
+                    drawLine(
+                        color = Accent,
+                        start = Offset(size.width / 2f, 1.dp.toPx()),
+                        end = Offset(size.width / 2f, size.height - 1.dp.toPx()),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = Accent,
+                        start = Offset(1.dp.toPx(), size.height / 2f),
+                        end = Offset(size.width - 1.dp.toPx(), size.height / 2f),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
             Text("⋮", color = Muted, modifier = Modifier.size(34.dp).clickable { onPlaylist() }, style = MaterialTheme.typography.titleMedium)
         }
         HorizontalDivider(color = Panel)
