@@ -565,7 +565,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         PlaylistTrackRow(
                             track = track,
                             isCurrent = currentTrack?.id == track.id,
-                            onPlay = { playTrack(track, playlistTracks) },
+                            onPlay = { playTrack(track, listOf(track)) },
                             onRemove = {
                                 val pIndex = playlists.indexOfFirst { it.first == selectedPlaylist }
                                 if (pIndex >= 0) {
