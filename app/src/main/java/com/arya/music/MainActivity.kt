@@ -449,31 +449,34 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 18.dp)
         ) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("ARYA MUSIC", color = Accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
                     Text(
                         when (tab) {
-                            "Albums" -> "Your albums"
-                            "Artists" -> "Your artists"
-                            "Favorites" -> "Your liked songs"
-                            "Playlists", "Playlist detail" -> "Your playlists"
-                            "Settings" -> "Playback and app preferences"
-                            else -> "Your music, offline"
+                            "Albums" -> "ALBUMS"
+                            "Artists" -> "ARTISTS"
+                            "Favorites" -> "YOUR LIKED MUSIC"
+                            "Playlists", "Playlist detail" -> "YOUR PLAYLISTS"
+                            "Settings" -> "PLAYBACK & PREFERENCES"
+                            else -> "YOUR MUSIC, OFFLINE"
                         },
                         color = Muted,
-                        style = MaterialTheme.typography.labelMedium
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = androidx.compose.ui.unit.sp(1.1f)
                     )
                 }
-                Text(
-                    "⚙",
-                    color = Accent,
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.clickable { tab = "Settings" }.padding(6.dp)
-                )
+                Surface(
+                    onClick = { tab = "Settings" },
+                    shape = RoundedCornerShape(14.dp),
+                    color = Panel
+                ) {
+                    Text("⚙", color = Accent, style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             if (tab != "Settings") {
                 OutlinedTextField(
                     value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
@@ -481,15 +484,30 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     shape = RoundedCornerShape(18.dp)
                 )
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.End,
+                    Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        if (reverseSort) "Sort: Z–A" else "Sort: A–Z",
+                        when (tab) {
+                            "Favorites" -> "LIKED SONGS"
+                            "Albums" -> "YOUR ALBUMS"
+                            "Artists" -> "YOUR ARTISTS"
+                            "Playlists" -> "YOUR PLAYLISTS"
+                            else -> "ALL TRACKS"
+                        },
                         color = Muted,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = androidx.compose.ui.unit.sp(1.2f)
+                    )
+                    Text(
+                        if (reverseSort) "Z–A  ↕" else "A–Z  ↕",
+                        color = Accent,
                         style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.clickable { reverseSort = !reverseSort }.padding(horizontal = 10.dp, vertical = 6.dp)
+                        modifier = Modifier.clickable { reverseSort = !reverseSort }
+                            .background(Panel, RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
                     )
                 }
             }
@@ -645,8 +663,12 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     onPlayArtist = { artistTracks -> artistTracks.firstOrNull()?.let { playTrack(it, artistTracks) } }
                 )
             } else {
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (tab == "Favorites") "Liked songs" else "Your library", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (tab == "Favorites") "Liked songs" else "Your library",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f))
                     Text("${visibleTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
                 }
                 if (visibleTracks.isEmpty()) {
@@ -675,10 +697,10 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     onSeek = { player.seekTo(it) }, onOpen = { showNowPlaying = true })
             }
             NavigationBar(
-                containerColor = Panel,
+                containerColor = Ink,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 tonalElevation = 0.dp,
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.padding(top = 3.dp)
             ) {
                 val destinations = listOf(
                     Triple("Songs", "⌂", "Home"),
