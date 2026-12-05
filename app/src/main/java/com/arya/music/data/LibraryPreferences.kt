@@ -39,6 +39,24 @@ class LibraryPreferences(context: Context) {
         preferences.edit().putString("playlists", data.toString()).apply()
     }
 
+    fun loadCustomTrackOrders(): Map<String, List<Long>> {
+        val saved = JSONObject(preferences.getString("custom_track_orders", "{}") ?: "{}")
+        val result = mutableMapOf<String, List<Long>>()
+        val keys = saved.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val ids = saved.optJSONArray(key) ?: continue
+            result[key] = (0 until ids.length()).map { ids.optLong(it) }
+        }
+        return result
+    }
+
+    fun saveCustomTrackOrders(orders: Map<String, List<Long>>) {
+        val data = JSONObject()
+        orders.forEach { (key, ids) -> data.put(key, JSONArray(ids)) }
+        preferences.edit().putString("custom_track_orders", data.toString()).apply()
+    }
+
     fun loadQueueIds(): List<Long> =
         (preferences.getString("queue_ids", "") ?: "")
             .split(",")
