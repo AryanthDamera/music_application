@@ -61,7 +61,14 @@ class CrossfadeController(
         override fun run() {
             if (released) return
             update()
-            handler.postDelayed(this, 20L)
+            // Keep fades smooth, but avoid waking the main thread 50 times per
+            // second while crossfade is idle or only preparing the next track.
+            val nextDelayMs = when {
+                isFading || isHandoff -> 20L
+                isPreparing -> 100L
+                else -> 500L
+            }
+            handler.postDelayed(this, nextDelayMs)
         }
     }
 
