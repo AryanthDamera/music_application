@@ -84,18 +84,18 @@ fun MiniPlayer(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Panel, RoundedCornerShape(22.dp))
+            .background(Panel, RoundedCornerShape(18.dp))
             .clickable { onOpen() }
-            .padding(horizontal = 12.dp, vertical = 9.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Row(
-            Modifier.fillMaxWidth().height(48.dp),
+            Modifier.fillMaxWidth().height(44.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AlbumArtwork(
                 context,
                 track.artworkUri,
-                Modifier.size(44.dp).background(Ink, RoundedCornerShape(5.dp)),
+                Modifier.size(40.dp).background(Ink, RoundedCornerShape(7.dp)),
                 fallbackAudioUri = track.uri
             )
             Spacer(Modifier.width(10.dp))
@@ -106,15 +106,15 @@ fun MiniPlayer(
                 Text(
                     track.title,
                     color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     track.artist,
                     color = Muted,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -150,12 +150,12 @@ fun MiniPlayer(
             }
         }
 
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(0.dp))
         SmoothSeekBar(
             position = position,
             duration = duration,
             onSeek = onSeek,
-            modifier = Modifier.fillMaxWidth().height(15.dp)
+            modifier = Modifier.fillMaxWidth().height(11.dp)
         )
         Row(
             Modifier.fillMaxWidth().padding(top = 0.dp),
