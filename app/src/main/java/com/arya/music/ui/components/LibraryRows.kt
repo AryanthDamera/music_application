@@ -68,6 +68,7 @@ import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.abs
 import com.arya.music.data.Track
+import com.arya.music.ui.components.FavoriteHeart
 import com.arya.music.ui.theme.Accent
 import com.arya.music.ui.theme.Ink
 import com.arya.music.ui.theme.Muted
@@ -274,8 +275,14 @@ fun TrackRow(
                 Text(track.artist, color = Muted, style = MaterialTheme.typography.bodySmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Accent else Muted,
-                modifier = Modifier.size(38.dp).clickable { onFavorite() }, style = MaterialTheme.typography.titleMedium)
+            FavoriteHeart(
+                isFavorite = isFavorite,
+                onClick = onFavorite,
+                modifier = Modifier.padding(horizontal = 1.dp),
+                likedColor = Accent,
+                unlikedColor = Muted,
+                touchSize = 38.dp
+            )
             Text("＋", color = Accent, modifier = Modifier.size(38.dp).clickable { onQueue() }, style = MaterialTheme.typography.titleMedium)
             Text("⋮", color = Muted, modifier = Modifier.size(34.dp).clickable { onPlaylist() }, style = MaterialTheme.typography.titleMedium)
         }
