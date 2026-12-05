@@ -263,21 +263,21 @@ fun TrackRow(
                     )
                 }
                 .clickable(onClick = onClick)
-                .padding(vertical = 10.dp),
+                .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AlbumArtwork(context, track.artworkUri, Modifier.size(46.dp), fallbackAudioUri = track.uri)
-            Spacer(Modifier.width(12.dp))
+            AlbumArtwork(context, track.artworkUri, Modifier.size(42.dp), fallbackAudioUri = track.uri)
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, color = if (isCurrent) Accent else MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(track.artist, color = Muted, style = MaterialTheme.typography.bodySmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Accent else Muted,
-                modifier = Modifier.clickable { onFavorite() }.padding(8.dp))
-            Text("＋", color = Accent, modifier = Modifier.clickable { onQueue() }.padding(7.dp))
-            Text("⋮", color = Muted, modifier = Modifier.clickable { onPlaylist() }.padding(5.dp))
+                modifier = Modifier.size(38.dp).clickable { onFavorite() }, style = MaterialTheme.typography.titleMedium)
+            Text("＋", color = Accent, modifier = Modifier.size(38.dp).clickable { onQueue() }, style = MaterialTheme.typography.titleMedium)
+            Text("⋮", color = Muted, modifier = Modifier.size(34.dp).clickable { onPlaylist() }, style = MaterialTheme.typography.titleMedium)
         }
         HorizontalDivider(color = Panel)
     }
