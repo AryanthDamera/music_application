@@ -468,7 +468,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Naa Paata", color = Accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
+                    Text("Naa istam", color = Accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
                     Text(
                         when (tab) {
                             "Albums" -> "ALBUMS"
