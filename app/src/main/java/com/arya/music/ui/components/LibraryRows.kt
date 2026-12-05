@@ -294,7 +294,7 @@ fun TrackRow(
             Box(
                 modifier = Modifier
                     .padding(horizontal = 2.dp)
-                    .size(30.dp)
+                    .size(20.dp)
                     .clip(CircleShape)
                     .background(Accent.copy(alpha = 0.10f), CircleShape)
                     .border(1.dp, Accent.copy(alpha = 0.24f), CircleShape)
