@@ -565,7 +565,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         PlaylistTrackRow(
                             track = track,
                             isCurrent = currentTrack?.id == track.id,
-                            onPlay = { playTrack(track, listOf(track)) },
+                            onPlay = { playLibraryTrackKeepingQueue(track) },
                             onRemove = {
                                 val pIndex = playlists.indexOfFirst { it.first == selectedPlaylist }
                                 if (pIndex >= 0) {
@@ -606,7 +606,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(albumTracks, key = { _, track -> track.id }) { _, track ->
                         TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
-                            onClick = { playTrack(track, albumTracks) },
+                            onClick = { playLibraryTrackKeepingQueue(track) },
                             onFavorite = { if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id); saveFavorites() },
                             onQueue = { enqueue(track) }, onPlaylist = { trackToAdd = track })
                     }
@@ -624,7 +624,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(artistTracks, key = { _, track -> track.id }) { _, track ->
                         TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
-                            onClick = { playTrack(track, artistTracks) },
+                            onClick = { playLibraryTrackKeepingQueue(track) },
                             onFavorite = { if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id); saveFavorites() },
                             onQueue = { enqueue(track) }, onPlaylist = { trackToAdd = track })
                     }
