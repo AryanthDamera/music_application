@@ -455,9 +455,17 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         }
     }
 
-    val visibleTracks = (if (tab == "Favorites") tracks.filter { it.id in favorites } else tracks)
-        .filter { search.isBlank() || it.title.contains(search, true) || it.artist.contains(search, true) || it.album.contains(search, true) }
-        .let { if (reverseSort) it.reversed() else it }
+    // Library filtering is derived from library/search state only. Playback position
+    // updates every two seconds, so keeping this calculation in derivedStateOf avoids
+    // filtering and sorting the entire library on unrelated playback recompositions.
+    val visibleTracks by remember {
+        derivedStateOf {
+            (if (tab == "Favorites") tracks.filter { it.id in favorites } else tracks.toList())
+                .filter { search.isBlank() || it.title.contains(search, true) ||
+                    it.artist.contains(search, true) || it.album.contains(search, true) }
+                .let { if (reverseSort) it.reversed() else it }
+        }
+    }
     // Recalculate from Media3's live timeline whenever needed. Dragging can trigger
     // several reorder operations before Compose has recomposed the screen.
     fun calculateUpcomingIndices(): List<Int> = buildList {
