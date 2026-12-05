@@ -77,6 +77,51 @@ import com.arya.music.ui.components.AlbumArtwork
 import com.arya.music.ui.components.SmoothSeekBar
 import com.arya.music.ui.components.QueueTrackRow
 @Composable
+private fun PlaybackControl(
+    kind: String,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 23.dp
+) {
+    androidx.compose.foundation.Canvas(modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val path = androidx.compose.ui.graphics.Path()
+        when (kind) {
+            "play" -> {
+                path.moveTo(w * 0.24f, h * 0.12f)
+                path.lineTo(w * 0.82f, h * 0.5f)
+                path.lineTo(w * 0.24f, h * 0.88f)
+                path.close()
+                drawPath(path, color)
+            }
+            "pause" -> {
+                drawRoundRect(color, topLeft = Offset(w * 0.22f, h * 0.14f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.19f, h * 0.72f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.06f))
+                drawRoundRect(color, topLeft = Offset(w * 0.59f, h * 0.14f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.19f, h * 0.72f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.06f))
+            }
+            "previous" -> {
+                drawRect(color, topLeft = Offset(w * 0.12f, h * 0.16f), size = androidx.compose.ui.geometry.Size(w * 0.11f, h * 0.68f))
+                path.moveTo(w * 0.82f, h * 0.14f)
+                path.lineTo(w * 0.36f, h * 0.5f)
+                path.lineTo(w * 0.82f, h * 0.86f)
+                path.close()
+                drawPath(path, color)
+            }
+            "next" -> {
+                drawRect(color, topLeft = Offset(w * 0.77f, h * 0.16f), size = androidx.compose.ui.geometry.Size(w * 0.11f, h * 0.68f))
+                path.moveTo(w * 0.18f, h * 0.14f)
+                path.lineTo(w * 0.64f, h * 0.5f)
+                path.lineTo(w * 0.18f, h * 0.86f)
+                path.close()
+                drawPath(path, color)
+            }
+        }
+    }
+}
+
+@Composable
 fun MiniPlayer(
     context: Context, track: Track, playing: Boolean, position: Long, duration: Long,
     onQueue: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit,
@@ -124,24 +169,15 @@ fun MiniPlayer(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
-                    "◀|",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.clickable { onPrevious() }.padding(horizontal = 5.dp, vertical = 8.dp)
-                )
-                Text(
-                    if (playing) "Ⅱ" else "▶",
-                    color = Accent,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.clickable { onToggle() }.padding(horizontal = 7.dp, vertical = 8.dp)
-                )
-                Text(
-                    "|▶",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.clickable { onNext() }.padding(horizontal = 5.dp, vertical = 8.dp)
-                )
+                PlaybackControl(kind = "previous", color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onPrevious() }
+                        .padding(horizontal = 5.dp, vertical = 8.dp))
+                PlaybackControl(kind = if (playing) "pause" else "play", color = Accent,
+                    modifier = Modifier.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onToggle() }
+                        .padding(horizontal = 7.dp, vertical = 8.dp), size = 25.dp)
+                PlaybackControl(kind = "next", color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onNext() }
+                        .padding(horizontal = 5.dp, vertical = 8.dp))
                 Text(
                     "☷",
                     color = Accent,
@@ -328,17 +364,18 @@ fun NowPlayingScreen(
                     else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.58f),
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.clickable { onShuffle() }.padding(4.dp))
-                Text("|◀", color = androidx.compose.ui.graphics.Color.White,
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.clickable { onPrevious() }.padding(4.dp))
+                PlaybackControl(kind = "previous", color = androidx.compose.ui.graphics.Color.White,
+                    modifier = Modifier.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onPrevious() }.padding(4.dp),
+                    size = 27.dp)
                 Box(Modifier.size(68.dp).background(androidx.compose.ui.graphics.Color.White, RoundedCornerShape(50))
-                    .clickable { onToggle() }, contentAlignment = Alignment.Center) {
-                    Text(if (playing) "Ⅱ" else "▶", color = androidx.compose.ui.graphics.Color(0xFF41427F),
-                        style = MaterialTheme.typography.headlineLarge)
+                    .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onToggle() },
+                    contentAlignment = Alignment.Center) {
+                    PlaybackControl(kind = if (playing) "pause" else "play",
+                        color = androidx.compose.ui.graphics.Color(0xFF41427F), size = 31.dp)
                 }
-                Text("▶|", color = androidx.compose.ui.graphics.Color.White,
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.clickable { onNext() }.padding(4.dp))
+                PlaybackControl(kind = "next", color = androidx.compose.ui.graphics.Color.White,
+                    modifier = Modifier.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onNext() }.padding(4.dp),
+                    size = 27.dp)
                 Text(if (repeatMode == Player.REPEAT_MODE_ONE) "↻¹" else "↻",
                     color = if (repeatMode != Player.REPEAT_MODE_OFF) androidx.compose.ui.graphics.Color.White
                     else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.58f),
