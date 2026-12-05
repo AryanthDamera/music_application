@@ -240,8 +240,9 @@ fun NowPlayingScreen(
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (available.y > 0f && scrollState.value == 0) {
-                    val delta = available.y * 0.88f
-                    verticalDrag = (verticalDrag + delta).coerceAtLeast(0f)
+                    // Apply the full finger delta. Consuming more than we move the
+                    // player surface makes the dismiss gesture feel delayed.
+                    verticalDrag = (verticalDrag + available.y).coerceAtLeast(0f)
                     return Offset(0f, available.y)
                 }
                 if (verticalDrag > 0f && available.y < 0f) {
