@@ -258,7 +258,10 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
 
             // Restore the last saved queue. On a fresh install this list is empty.
             val savedQueueIds = libraryPreferences.loadQueueIds()
+            // Build lookup maps once so queue restoration does not scan the full
+            // library for every media item when a saved queue contains many tracks.
             val trackById = tracks.associateBy { it.id }
+            val trackByUri = tracks.associateBy { it.uri }
             val activeMediaId = player.currentMediaItem?.mediaId?.toLongOrNull()
             val wasPlayingBeforeRepair = player.isPlaying
             val restoredQueue = if (player.mediaItemCount > 0) {
@@ -266,9 +269,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     val item = player.getMediaItemAt(index)
                     val mediaId = item.mediaId.toLongOrNull()
                     mediaId?.let(trackById::get)
-                        ?: item.requestMetadata.mediaUri?.let { uri ->
-                            tracks.firstOrNull { it.uri == uri }
-                        }
+                        ?: item.requestMetadata.mediaUri?.let(trackByUri::get)
                 }
             } else {
                 savedQueueIds.mapNotNull(trackById::get)
