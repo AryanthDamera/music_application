@@ -320,7 +320,22 @@ fun TrackRow(
                     )
                 }
             }
-            Text("⋮", color = Muted, modifier = Modifier.size(42.dp).offset(x = 4.dp).clickable { onPlaylist() }, style = MaterialTheme.typography.titleMedium)
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clickable(onClick = onPlaylist)
+                    .semantics { contentDescription = "More track options" },
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(Modifier.size(18.dp)) {
+                    val dotRadius = 2.1.dp.toPx()
+                    val centerX = size.width / 2f
+                    val spacing = 5.5.dp.toPx()
+                    drawCircle(color = Muted, radius = dotRadius, center = Offset(centerX, size.height / 2f - spacing))
+                    drawCircle(color = Muted, radius = dotRadius, center = Offset(centerX, size.height / 2f))
+                    drawCircle(color = Muted, radius = dotRadius, center = Offset(centerX, size.height / 2f + spacing))
+                }
+            }
         }
         HorizontalDivider(color = Panel)
     }
