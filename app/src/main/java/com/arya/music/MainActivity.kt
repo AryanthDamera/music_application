@@ -201,6 +201,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var selectedPlaylist by remember { mutableStateOf<String?>(null) }
     var isEditingPlaylist by remember { mutableStateOf(false) }
+    val selectedPlaylistTrackIds = remember { mutableStateListOf<Long>() }
+    var showDeleteSelectedPlaylistTracks by remember { mutableStateOf(false) }
     var isEditingCollection by remember { mutableStateOf(false) }
     var selectedAlbum by remember { mutableStateOf<Track?>(null) }
     var selectedArtistName by remember { mutableStateOf<String?>(null) }
@@ -604,12 +606,17 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 val playlistIndex = playlists.indexOfFirst { it.first == selectedPlaylist }
                 val playlistTracks = playlists.getOrNull(playlistIndex)?.second?.mapNotNull { id -> tracks.find { it.id == id } } ?: emptyList()
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedPlaylist = null; isEditingPlaylist = false; tab = "Playlists" }.padding(8.dp))
+                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedPlaylist = null; isEditingPlaylist = false; selectedPlaylistTrackIds.clear(); tab = "Playlists" }.padding(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(selectedPlaylist!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${playlistTracks.size} songs", color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
-                    PlayActionButton { playlistTracks.firstOrNull()?.let { playTrack(it, playlistTracks) } }
+                    if (selectedPlaylistTrackIds.isNotEmpty()) {
+                        Text("🗑", color = Accent, style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.clickable { showDeleteSelectedPlaylistTracks = true }.padding(horizontal = 10.dp))
+                    } else {
+                        PlayActionButton { playlistTracks.firstOrNull()?.let { playTrack(it, playlistTracks) } }
+                    }
                     Spacer(Modifier.width(8.dp))
                     Text(
                         if (isEditingPlaylist) "Done" else "Edit",
@@ -622,7 +629,11 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     )
                 }
                 Text(
-                    if (isEditingPlaylist) "Hold and drag songs to set your order" else "Tap Edit to manually reorder songs",
+                    when {
+                        selectedPlaylistTrackIds.isNotEmpty() -> "${selectedPlaylistTrackIds.size} selected · tap songs to select more"
+                        isEditingPlaylist -> "Hold and drag songs to set your order"
+                        else -> "Long press songs to select and delete"
+                    },
                     color = Muted,
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(bottom = 6.dp)
@@ -636,6 +647,12 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                             track = track,
                             isCurrent = currentTrack?.id == track.id,
                             isEditing = isEditingPlaylist,
+                            isSelectionMode = selectedPlaylistTrackIds.isNotEmpty(),
+                            isSelected = track.id in selectedPlaylistTrackIds,
+                            onSelect = {
+                                if (track.id in selectedPlaylistTrackIds) selectedPlaylistTrackIds.remove(track.id)
+                                else selectedPlaylistTrackIds.add(track.id)
+                            },
                             onPlay = { playLibraryTrackKeepingQueue(track) },
                             onQueue = { enqueue(track) },
                             onRemove = {
@@ -1021,6 +1038,27 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (showDeleteSelectedPlaylistTracks) {
+        AlertDialog(
+            onDismissRequest = { showDeleteSelectedPlaylistTracks = false },
+            title = { Text("Remove selected songs?") },
+            text = { Text("Remove ${selectedPlaylistTrackIds.size} selected song(s) from this playlist? Your music files will not be deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val pIndex = playlists.indexOfFirst { it.first == selectedPlaylist }
+                    if (pIndex >= 0) {
+                        val updated = playlists[pIndex].second.filterNot { it in selectedPlaylistTrackIds }.toMutableList()
+                        playlists[pIndex] = playlists[pIndex].first to updated
+                        savePlaylists()
+                    }
+                    selectedPlaylistTrackIds.clear()
+                    showDeleteSelectedPlaylistTracks = false
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteSelectedPlaylistTracks = false }) { Text("Cancel") } }
         )
     }
 
