@@ -33,7 +33,7 @@ fun FavoriteHeart(
 
     Canvas(
         modifier = modifier
-            .then(Modifier)
+            .size(touchSize)
             .clickable {
                 onClick()
                 scope.launch {
@@ -47,7 +47,6 @@ fun FavoriteHeart(
                     )
                 }
             }
-            .let { it }
     ) {
         val heart = Path().apply {
             moveTo(12f, 21f)
