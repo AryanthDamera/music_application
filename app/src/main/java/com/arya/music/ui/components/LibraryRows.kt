@@ -1,0 +1,382 @@
+package com.arya.music.ui.components
+
+import android.Manifest
+import android.content.ComponentName
+import android.content.ContentUris
+import android.content.Context
+import android.content.pm.PackageManager
+import android.database.Cursor
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.abs
+import com.arya.music.data.Track
+import com.arya.music.ui.theme.Accent
+import com.arya.music.ui.theme.Ink
+import com.arya.music.ui.theme.Muted
+import com.arya.music.ui.theme.Panel
+import com.arya.music.data.libraryGroupKey
+@Composable
+fun QueueTrackRow(
+    itemKey: Long,
+    position: Int,
+    track: Track,
+    modifier: Modifier = Modifier,
+    isCurrent: Boolean,
+    onPlay: () -> Unit,
+    onRemove: () -> Unit,
+    onMove: (Int) -> Unit
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    var rowHeightPx by remember(itemKey) { mutableIntStateOf(with(density) { 60.dp.roundToPx() }) }
+    val dragThreshold = rowHeightPx.coerceAtLeast(1).toFloat()
+    val horizontalRemoveThreshold = with(density) { 72.dp.toPx() }
+    val latestOnMove by rememberUpdatedState(onMove)
+    val latestOnRemove by rememberUpdatedState(onRemove)
+    val scope = rememberCoroutineScope()
+    var verticalOffset by remember(itemKey) { mutableFloatStateOf(0f) }
+    var horizontalOffset by remember(itemKey) { mutableFloatStateOf(0f) }
+    var isDragging by remember(itemKey) { mutableStateOf(false) }
+    val positionOffset = remember(itemKey) { Animatable(0f) }
+    var previousPosition by remember(itemKey) { mutableIntStateOf(position) }
+
+    LaunchedEffect(position) {
+        val oldPosition = previousPosition
+        previousPosition = position
+        if (oldPosition != position && !isDragging) {
+            positionOffset.snapTo((oldPosition - position) * rowHeightPx.toFloat())
+            positionOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 240, easing = LinearOutSlowInEasing)
+            )
+        }
+    }
+
+    Row(
+        modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                translationY = verticalOffset + positionOffset.value
+                translationX = horizontalOffset
+                shadowElevation = if (isDragging) 12f else 0f
+            }
+            .zIndex(if (isDragging) 1f else 0f)
+            .pointerInput(itemKey) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { isDragging = true; verticalOffset = 0f },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        verticalOffset += amount.y
+                        // Keep the drag offset continuous. Process only one row crossing
+                        // per pointer event so a large touch delta cannot trigger several
+                        // reorder callbacks in the same frame and make the row jump ahead.
+                        if (verticalOffset >= dragThreshold) {
+                            latestOnMove(1)
+                            verticalOffset -= dragThreshold
+                        } else if (verticalOffset <= -dragThreshold) {
+                            latestOnMove(-1)
+                            verticalOffset += dragThreshold
+                        }
+                    },
+                    onDragEnd = {
+                        isDragging = false
+                        scope.launch {
+                            Animatable(verticalOffset).animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) {
+                                verticalOffset = value
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        scope.launch {
+                            Animatable(verticalOffset).animateTo(0f, spring()) { verticalOffset = value }
+                        }
+                    }
+                )
+            }
+            .pointerInput(itemKey) {
+                detectHorizontalDragGestures(
+                    onDragStart = { horizontalOffset = 0f },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        horizontalOffset += amount
+                    },
+                    onDragEnd = {
+                        if (horizontalOffset < -horizontalRemoveThreshold) {
+                            scope.launch {
+                                Animatable(horizontalOffset).animateTo(-size.width.toFloat(), spring(dampingRatio = 0.82f, stiffness = 500f)) {
+                                    horizontalOffset = value
+                                }
+                                latestOnRemove()
+                            }
+                        } else {
+                            scope.launch {
+                                Animatable(horizontalOffset).animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) {
+                                    horizontalOffset = value
+                                }
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            Animatable(horizontalOffset).animateTo(0f, spring()) { horizontalOffset = value }
+                        }
+                    }
+                )
+            }
+            // Measure the complete row including its vertical padding. Measuring
+            // after padding returned only the 44dp content height, while Lazy/Column
+            // positions rows using content plus padding; that mismatch caused early
+            // reorder thresholds and made the dragged row jump ahead of the finger.
+            .onSizeChanged { rowHeightPx = it.height }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("⠿", color = Muted, modifier = Modifier.padding(end = 10.dp))
+        AlbumArtwork(context, track.artworkUri, Modifier.size(44.dp), fallbackAudioUri = track.uri)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f).clickable(onClick = onPlay)) {
+            Text(track.title, color = if (isCurrent) Accent else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, color = Muted, style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(if (isCurrent) "♫" else "≡", color = if (isCurrent) Accent else Muted,
+            modifier = Modifier.padding(horizontal = 8.dp))
+    }
+    HorizontalDivider(color = Panel)
+}
+
+@Composable
+
+fun TrackRow(
+    track: Track, isCurrent: Boolean, isFavorite: Boolean,
+    onClick: () -> Unit, onFavorite: () -> Unit, onQueue: () -> Unit, onPlaylist: () -> Unit
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val swipeThreshold = with(density) { 72.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    val latestOnQueue by rememberUpdatedState(onQueue)
+    val latestOnPlaylist by rememberUpdatedState(onPlaylist)
+    var dragDistance by remember(track.id) { mutableFloatStateOf(0f) }
+    var horizontalOffset by remember(track.id) { mutableFloatStateOf(0f) }
+
+    Column {
+        Row(
+            Modifier.fillMaxWidth()
+                .graphicsLayer { translationX = horizontalOffset }
+                .pointerInput(track.id) {
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            dragDistance = 0f
+                            horizontalOffset = 0f
+                        },
+                        onHorizontalDrag = { change, delta ->
+                            change.consume()
+                            dragDistance += delta
+                            horizontalOffset = dragDistance
+                        },
+                        onDragEnd = {
+                            val distance = dragDistance
+                            dragDistance = 0f
+                            if (distance > swipeThreshold || distance < -swipeThreshold) {
+                                // A swipe is an action gesture, not a dismiss gesture:
+                                // perform the action and return the row to its original position.
+                                if (distance > 0f) latestOnQueue() else latestOnPlaylist()
+                            }
+                            scope.launch {
+                                Animatable(horizontalOffset).animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)
+                                ) { horizontalOffset = value }
+                            }
+                        },
+                        onDragCancel = {
+                            dragDistance = 0f
+                            scope.launch {
+                                Animatable(horizontalOffset).animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)
+                                ) { horizontalOffset = value }
+                            }
+                        }
+                    )
+                }
+                .clickable(onClick = onClick)
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AlbumArtwork(context, track.artworkUri, Modifier.size(42.dp), fallbackAudioUri = track.uri)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(track.title, color = if (isCurrent) Accent else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, color = Muted, style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Accent else Muted,
+                modifier = Modifier.size(38.dp).clickable { onFavorite() }, style = MaterialTheme.typography.titleMedium)
+            Text("＋", color = Accent, modifier = Modifier.size(38.dp).clickable { onQueue() }, style = MaterialTheme.typography.titleMedium)
+            Text("⋮", color = Muted, modifier = Modifier.size(34.dp).clickable { onPlaylist() }, style = MaterialTheme.typography.titleMedium)
+        }
+        HorizontalDivider(color = Panel)
+    }
+}
+
+@Composable
+
+fun SmoothSeekBar(
+    position: Long,
+    duration: Long,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var sliderPosition by remember { mutableFloatStateOf(position.toFloat()) }
+    var isDragging by remember { mutableStateOf(false) }
+    var pendingSeek by remember { mutableStateOf<Long?>(null) }
+    val maxPosition = duration.coerceAtLeast(1L).toFloat()
+
+    LaunchedEffect(position, isDragging, pendingSeek, maxPosition) {
+        if (!isDragging) {
+            val target = pendingSeek
+            if (target == null || abs(position - target) <= 1_500L) {
+                sliderPosition = position.coerceIn(0L, duration.coerceAtLeast(0L)).toFloat()
+                pendingSeek = null
+            } else {
+                // Give the player time to apply the seek before correcting the thumb.
+                delay(900)
+                if (!isDragging) {
+                    sliderPosition = position.coerceIn(0L, duration.coerceAtLeast(0L)).toFloat()
+                    pendingSeek = null
+                }
+            }
+        }
+    }
+
+    Slider(
+        value = sliderPosition.coerceIn(0f, maxPosition),
+        onValueChange = { value ->
+            isDragging = true
+            sliderPosition = value
+        },
+        onValueChangeFinished = {
+            val target = sliderPosition.toLong().coerceIn(0L, duration.coerceAtLeast(0L))
+            pendingSeek = target
+            onSeek(target)
+            isDragging = false
+        },
+        valueRange = 0f..maxPosition,
+        modifier = modifier
+    )
+}
+
+@Composable
+
+fun AlbumArtwork(
+    context: Context,
+    uri: Uri?,
+    modifier: Modifier = Modifier,
+    fallbackAudioUri: Uri? = null
+) {
+    var artwork by remember(uri, fallbackAudioUri) {
+        mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    }
+    LaunchedEffect(uri, fallbackAudioUri) {
+        artwork = withContext(Dispatchers.IO) {
+            // First try MediaStore's album-art URI. Some Android versions/devices reject it,
+            // so fall back to the embedded picture stored inside the actual audio file.
+            val fromAlbumUri = uri?.let { artworkUri ->
+                runCatching {
+                    context.contentResolver.openInputStream(artworkUri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                    }
+                }.getOrNull()
+            }
+            fromAlbumUri ?: fallbackAudioUri?.let { audioUri ->
+                runCatching {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(context, audioUri)
+                        retriever.embeddedPicture?.let { bytes ->
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }
+                    } finally {
+                        retriever.release()
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+    Box(modifier.background(Panel, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        if (artwork != null) {
+            Image(
+                bitmap = artwork!!,
+                contentDescription = "Album artwork",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Text("♫", color = Accent, style = MaterialTheme.typography.titleLarge)
+        }
+    }
+}

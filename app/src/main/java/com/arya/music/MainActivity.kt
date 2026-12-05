@@ -1,47 +1,948 @@
 package com.arya.music
 
+import com.arya.music.data.LibraryPreferences
+import com.arya.music.data.Track
+import com.arya.music.data.scanAudio
+import com.arya.music.data.albumGroupKey
+import com.arya.music.data.artistNames
+import com.arya.music.data.artistNameKey
+import com.arya.music.ui.theme.Ink
+import com.arya.music.ui.theme.Panel
+import com.arya.music.ui.theme.Accent
+import com.arya.music.ui.theme.Muted
+import com.arya.music.ui.components.QueueTrackRow
+import com.arya.music.ui.components.TrackRow
+import com.arya.music.ui.components.SmoothSeekBar
+import com.arya.music.ui.components.AlbumArtwork
+import com.arya.music.ui.components.formatTime
+import com.arya.music.ui.player.MiniPlayer
+import com.arya.music.ui.player.NowPlayingScreen
+import com.arya.music.ui.playlists.PlaylistTrackRow
+import com.arya.music.ui.settings.SettingsScreen
+import com.arya.music.ui.library.AlbumLibraryScreen
+import com.arya.music.ui.library.ArtistLibraryScreen
+import com.arya.music.player.mediaItemFor
+
+import android.Manifest
+import android.content.ComponentName
+import android.content.ContentUris
+import android.content.Context
+import android.content.pm.PackageManager
+import android.database.Cursor
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import com.arya.music.ui.theme.AryaMusicTheme
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.hypot
+
+
 
 class MainActivity : ComponentActivity() {
+    private var mediaController: MediaController? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var hasAudioPermission = false
+
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasAudioPermission = granted
+        showMusicUi(granted)
+        if (granted) requestNotificationPermission()
+    }
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val permission = audioPermission()
+        hasAudioPermission = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+        val sessionToken = SessionToken(this, ComponentName(this, MusicPlaybackService::class.java))
+        controllerFuture = MediaController.Builder(this, sessionToken).buildAsync().also { future ->
+            future.addListener({
+                mediaController = future.get()
+                showMusicUi(hasAudioPermission)
+            }, ContextCompat.getMainExecutor(this))
+        }
+
+        if (!hasAudioPermission) permissionLauncher.launch(permission)
+        else requestNotificationPermission()
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun audioPermission(): String =
+        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+        else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private fun showMusicUi(granted: Boolean) {
+        val activePlayer = mediaController ?: return
         setContent {
-            AryaMusicTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
+            MaterialTheme(colorScheme = darkColorScheme(primary = Accent, onPrimary = Ink, background = Ink, surface = Panel)) {
+                AryaMusicScreen(this, activePlayer, granted) { permissionLauncher.launch(audioPermission()) }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        mediaController = null
+        super.onDestroy()
+    }
+}
+
+@Composable
+private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boolean, onRequestPermission: () -> Unit) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val screenScope = rememberCoroutineScope()
+    var snackbarJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val libraryPreferences = remember(context) { LibraryPreferences(context) }
+    val tracks = remember { mutableStateListOf<Track>() }
+    val queue = remember { mutableStateListOf<Track>() }
+    val queueKeys = remember { mutableStateListOf<Long>() }
+    var nextQueueKey by remember { mutableLongStateOf(1L) }
+    val favorites = remember { mutableStateListOf<Long>() }
+    val playlists = remember { mutableStateListOf<Pair<String, MutableList<Long>>>() }
+    var currentTrack by remember { mutableStateOf<Track?>(null) }
+    var playing by remember { mutableStateOf(player.isPlaying) }
+    var position by remember { mutableLongStateOf(0L) }
+    var duration by remember { mutableLongStateOf(0L) }
+    var search by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf("Songs") }
+    var showQueue by remember { mutableStateOf(false) }
+    var createPlaylist by remember { mutableStateOf(false) }
+    var playlistName by remember { mutableStateOf("") }
+    var reverseSort by remember { mutableStateOf(false) }
+    var showNowPlaying by remember { mutableStateOf(false) }
+    var shuffleEnabled by remember { mutableStateOf(player.shuffleModeEnabled) }
+    var repeatMode by remember { mutableIntStateOf(player.repeatMode) }
+    var crossfadeEnabled by remember { mutableStateOf(libraryPreferences.loadCrossfadeEnabled()) }
+    var crossfadeDurationSeconds by remember { mutableIntStateOf(libraryPreferences.loadCrossfadeDurationSeconds()) }
+    var trackToAdd by remember { mutableStateOf<Track?>(null) }
+    var renameTarget by remember { mutableStateOf<String?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<String?>(null) }
+    var selectedPlaylist by remember { mutableStateOf<String?>(null) }
+    var selectedAlbum by remember { mutableStateOf<Track?>(null) }
+    var selectedArtistName by remember { mutableStateOf<String?>(null) }
+
+    // Handle Android/system back navigation for nested library pages before
+    // allowing the Activity to finish. The full-screen player has highest priority.
+    BackHandler(
+        enabled = showNowPlaying || tab in setOf("Artist detail", "Album detail", "Playlist detail")
+    ) {
+        when {
+            showNowPlaying -> {
+                showNowPlaying = false
+                showQueue = false
+            }
+            tab == "Artist detail" -> {
+                selectedArtistName = null
+                tab = "Artists"
+            }
+            tab == "Album detail" -> {
+                selectedAlbum = null
+                tab = "Albums"
+            }
+            tab == "Playlist detail" -> {
+                selectedPlaylist = null
+                tab = "Playlists"
+            }
+        }
+    }
+
+    LaunchedEffect(hasPermission) {
+        if (hasPermission) {
+            player.shuffleModeEnabled = libraryPreferences.loadShuffleEnabled()
+            player.repeatMode = libraryPreferences.loadRepeatMode()
+            tracks.clear()
+            tracks.addAll(scanAudio(context))
+            favorites.clear()
+            favorites.addAll(libraryPreferences.loadFavorites())
+            playlists.clear()
+            playlists.addAll(libraryPreferences.loadPlaylists())
+
+            // Restore the last saved queue. On a fresh install this list is empty.
+            val savedQueueIds = libraryPreferences.loadQueueIds()
+            val trackById = tracks.associateBy { it.id }
+            val activeMediaId = player.currentMediaItem?.mediaId?.toLongOrNull()
+            val wasPlayingBeforeRepair = player.isPlaying
+            val restoredQueue = if (player.mediaItemCount > 0) {
+                (0 until player.mediaItemCount).mapNotNull { index ->
+                    val item = player.getMediaItemAt(index)
+                    val mediaId = item.mediaId.toLongOrNull()
+                    mediaId?.let(trackById::get)
+                        ?: item.requestMetadata.mediaUri?.let { uri ->
+                            tracks.firstOrNull { it.uri == uri }
+                        }
+                }
+            } else {
+                savedQueueIds.mapNotNull(trackById::get)
+            }
+            queue.clear()
+            queue.addAll(restoredQueue)
+            queueKeys.clear()
+            restoredQueue.forEach { queueKeys.add(nextQueueKey++) }
+
+            if (player.mediaItemCount == 0 && restoredQueue.isNotEmpty()) {
+                val restoreIndex = libraryPreferences.loadQueueIndex().coerceIn(0, restoredQueue.lastIndex)
+                val restorePosition = libraryPreferences.loadQueuePosition().coerceAtLeast(0L)
+                player.setMediaItems(restoredQueue.map(::mediaItemFor), restoreIndex, restorePosition)
+                player.prepare()
+            } else if (player.mediaItemCount > 0 && restoredQueue.isNotEmpty() &&
+                restoredQueue.size != player.mediaItemCount
+            ) {
+                // Drop files removed from the device without leaving the UI queue out of sync
+                // with the Media3 timeline. Preserve the active track when it still exists.
+                val repairedIndex = restoredQueue.indexOfFirst { it.id == activeMediaId }
+                    .takeIf { it >= 0 } ?: 0
+                val repairedPosition = if (restoredQueue.any { it.id == activeMediaId }) {
+                    player.currentPosition.coerceAtLeast(0L)
+                } else 0L
+                player.setMediaItems(restoredQueue.map(::mediaItemFor), repairedIndex, repairedPosition)
+                player.prepare()
+                if (wasPlayingBeforeRepair) player.play()
+            }
+            currentTrack = if (player.currentMediaItemIndex >= 0) restoredQueue.getOrNull(player.currentMediaItemIndex) else null
+            if (restoredQueue.isNotEmpty()) {
+                libraryPreferences.saveQueue(queue.map { it.id }, player.currentMediaItemIndex, player.currentPosition)
+            }
+        }
+    }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                shuffleEnabled = shuffleModeEnabled
+                libraryPreferences.savePlaybackModes(shuffleModeEnabled, player.repeatMode)
+            }
+            override fun onRepeatModeChanged(newRepeatMode: Int) {
+                repeatMode = newRepeatMode
+                libraryPreferences.savePlaybackModes(player.shuffleModeEnabled, newRepeatMode)
+            }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                currentTrack = queue.getOrNull(player.currentMediaItemIndex)
+                libraryPreferences.saveQueue(queue.map { it.id }, player.currentMediaItemIndex, player.currentPosition)
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) { duration = player.duration.coerceAtLeast(0L) }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+
+    LaunchedEffect(player) {
+        while (true) {
+            position = player.currentPosition.coerceAtLeast(0L)
+            duration = player.duration.coerceAtLeast(0L)
+            if (player.mediaItemCount > 0) {
+                libraryPreferences.saveQueuePosition(player.currentMediaItemIndex, player.currentPosition)
+            }
+            delay(2_000)
+        }
+    }
+
+    fun saveFavorites() {
+        libraryPreferences.saveFavorites(favorites)
+    }
+
+    fun savePlaylists() {
+        libraryPreferences.savePlaylists(playlists)
+    }
+
+    fun saveQueue() {
+        libraryPreferences.saveQueue(queue.map { it.id }, player.currentMediaItemIndex, player.currentPosition)
+    }
+
+    fun playTrack(track: Track, source: List<Track> = listOf(track)) {
+        val selected = source.ifEmpty { listOf(track) }
+        queue.clear()
+        queueKeys.clear()
+        selected.forEach { item -> queue.add(item); queueKeys.add(nextQueueKey++) }
+        val start = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        player.setMediaItems(queue.map(::mediaItemFor), start, 0L)
+        player.prepare()
+        player.play()
+        currentTrack = track
+        saveQueue()
+        showQueue = false
+    }
+
+    // Selecting an individual library song starts it immediately but keeps the
+    // existing queue. If it is already queued, jump to that entry; otherwise
+    // insert it directly after the current song so the existing upcoming tracks
+    // remain in their original order.
+    fun playLibraryTrackKeepingQueue(track: Track) {
+        if (player.mediaItemCount == 0 || queue.isEmpty()) {
+            playTrack(track, listOf(track))
+            return
+        }
+
+        val currentIndex = player.currentMediaItemIndex
+        if (currentIndex !in queue.indices) {
+            playTrack(track, listOf(track))
+            return
+        }
+
+        val queuedIndex = queue.indexOfFirst { it.id == track.id }
+        val targetIndex = if (queuedIndex >= 0) {
+            queuedIndex
+        } else {
+            val insertAt = (currentIndex + 1).coerceAtMost(queue.size)
+            queue.add(insertAt, track)
+            queueKeys.add(insertAt, nextQueueKey++)
+            player.addMediaItem(insertAt, mediaItemFor(track))
+            insertAt
+        }
+
+        player.seekTo(targetIndex, 0L)
+        player.play()
+        currentTrack = track
+        saveQueue()
+        showQueue = false
+    }
+
+    // Library additions go to the end of the queue, like a conventional "Add to queue" action.
+    fun enqueue(track: Track) {
+        if (player.mediaItemCount == 0) {
+            playTrack(track, listOf(track))
+        } else {
+            queue.add(track)
+            queueKeys.add(nextQueueKey++)
+            player.addMediaItem(player.mediaItemCount, mediaItemFor(track))
+            saveQueue()
+            snackbarJob?.cancel()
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarJob = screenScope.launch {
+                snackbarHostState.showSnackbar(
+                    message = "Added to queue",
+                    duration = SnackbarDuration.Short
+                )
+            }
+        }
+    }
+
+    fun moveQueueItem(from: Int, to: Int) {
+        if (from == to || from !in queue.indices || to !in queue.indices || from >= player.mediaItemCount || to >= player.mediaItemCount) return
+        player.moveMediaItem(from, to)
+        val moved = queue.removeAt(from)
+        queue.add(to, moved)
+        val movedKey = queueKeys.removeAt(from)
+        queueKeys.add(to, movedKey)
+        saveQueue()
+    }
+
+    fun removeQueueItem(index: Int) {
+        // The queue screen only removes upcoming items. Resolve and validate the
+        // live index immediately before touching ExoPlayer to avoid stale swipe callbacks.
+        val currentIndex = player.currentMediaItemIndex
+        if (index !in queue.indices || index !in 0 until player.mediaItemCount) return
+        if (currentIndex >= 0 && index == currentIndex) return
+        if (queue.size != player.mediaItemCount || queueKeys.size != queue.size) return
+
+        runCatching {
+            player.removeMediaItem(index)
+            queue.removeAt(index)
+            queueKeys.removeAt(index)
+            if (queue.isEmpty()) {
+                currentTrack = null
+                playing = false
+                position = 0L
+                duration = 0L
+            }
+            saveQueue()
+        }
+    }
+
+    val visibleTracks = (if (tab == "Favorites") tracks.filter { it.id in favorites } else tracks)
+        .filter { search.isBlank() || it.title.contains(search, true) || it.artist.contains(search, true) || it.album.contains(search, true) }
+        .let { if (reverseSort) it.reversed() else it }
+    // Recalculate from Media3's live timeline whenever needed. Dragging can trigger
+    // several reorder operations before Compose has recomposed the screen.
+    fun calculateUpcomingIndices(): List<Int> = buildList {
+        val timeline = player.currentTimeline
+        val currentIndex = player.currentMediaItemIndex
+        if (currentIndex in queue.indices) {
+            val visited = mutableSetOf(currentIndex)
+            var nextIndex = timeline.getNextWindowIndex(currentIndex, player.repeatMode, player.shuffleModeEnabled)
+            while (nextIndex != -1 && nextIndex in queue.indices && visited.add(nextIndex)) {
+                add(nextIndex)
+                nextIndex = timeline.getNextWindowIndex(nextIndex, player.repeatMode, player.shuffleModeEnabled)
+            }
+        }
+    }
+    val upcomingIndices = calculateUpcomingIndices()
+    val upcomingQueue = upcomingIndices.mapNotNull { queue.getOrNull(it) }
+    val upcomingQueueKeys = upcomingIndices.mapNotNull { queueKeys.getOrNull(it) }
+    val scrimAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (showNowPlaying && currentTrack != null) 0.58f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 280),
+        label = "playerBackgroundFade"
+    )
+
+    Surface(Modifier.fillMaxSize(), color = Ink) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Column(
+            Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 18.dp)
+        ) {
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("ARYA MUSIC", color = Accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        when (tab) {
+                            "Albums" -> "ALBUMS"
+                            "Artists" -> "ARTISTS"
+                            "Favorites" -> "YOUR LIKED MUSIC"
+                            "Playlists", "Playlist detail" -> "YOUR PLAYLISTS"
+                            "Settings" -> "PLAYBACK & PREFERENCES"
+                            else -> "YOUR MUSIC, OFFLINE"
+                        },
+                        color = Muted,
+                        style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 1.1f.sp
+                    )
+                }
+                Surface(
+                    onClick = { tab = "Settings" },
+                    shape = RoundedCornerShape(14.dp),
+                    color = Panel
+                ) {
+                    Text("⚙", color = Accent, style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            if (tab != "Settings") {
+                OutlinedTextField(
+                    value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
+                    singleLine = true, placeholder = { Text("Search songs, artists, albums…", color = Muted) },
+                    shape = RoundedCornerShape(18.dp)
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        when (tab) {
+                            "Favorites" -> "LIKED SONGS"
+                            "Albums" -> "YOUR ALBUMS"
+                            "Artists" -> "YOUR ARTISTS"
+                            "Playlists" -> "YOUR PLAYLISTS"
+                            else -> "ALL TRACKS"
+                        },
+                        color = Muted,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2f.sp
+                    )
+                    Text(
+                        if (reverseSort) "Z–A  ↕" else "A–Z  ↕",
+                        color = Accent,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.clickable { reverseSort = !reverseSort }
+                            .background(Panel, RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
+            if (tab == "Settings") {
+                SettingsScreen(
+                    crossfadeEnabled = crossfadeEnabled,
+                    crossfadeDurationSeconds = crossfadeDurationSeconds,
+                    onCrossfadeEnabledChange = { enabled ->
+                        crossfadeEnabled = enabled
+                        libraryPreferences.saveCrossfadeSettings(enabled, crossfadeDurationSeconds)
+                    },
+                    onCrossfadeDurationChange = { seconds ->
+                        crossfadeDurationSeconds = seconds
+                        libraryPreferences.saveCrossfadeSettings(crossfadeEnabled, seconds)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            } else if (!hasPermission) {
+                Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Arya Music needs access to audio files.", color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = onRequestPermission) { Text("Grant audio access") }
+                }
+            } else if (tab == "Playlists") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Your playlists", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("+ New", color = Accent, modifier = Modifier.clickable { createPlaylist = true }.padding(8.dp))
+                }
+                LazyColumn(Modifier.weight(1f)) {
+                    itemsIndexed(playlists) { _, playlist ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .padding(vertical = 5.dp)
+                                .background(Panel, RoundedCornerShape(16.dp))
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(48.dp).background(Ink, RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) { Text("♫", color = Accent, style = MaterialTheme.typography.headlineSmall) }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f).clickable {
+                                selectedPlaylist = playlist.first
+                                tab = "Playlist detail"
+                            }) {
+                                Text(playlist.first, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${playlist.second.size} songs", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text("✎", color = Accent, modifier = Modifier.clickable { renameTarget = playlist.first; renameText = playlist.first }.padding(8.dp))
+                            Text("×", color = Muted, modifier = Modifier.clickable { deleteTarget = playlist.first }.padding(8.dp))
+                        }
+                    }
+                }
+            } else if (tab == "Playlist detail" && selectedPlaylist != null) {
+                val playlistIndex = playlists.indexOfFirst { it.first == selectedPlaylist }
+                val playlistTracks = playlists.getOrNull(playlistIndex)?.second?.mapNotNull { id -> tracks.find { it.id == id } } ?: emptyList()
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedPlaylist = null; tab = "Playlists" }.padding(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(selectedPlaylist!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${playlistTracks.size} songs", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text("Play", color = Accent, modifier = Modifier.clickable { playlistTracks.firstOrNull()?.let { playTrack(it, playlistTracks) } }.padding(8.dp))
+                }
+                Text("Hold and drag to reorder · swipe left to remove", color = Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 6.dp))
+                if (playlistTracks.isEmpty()) {
+                    Text("This playlist is empty. Add songs from your library using the ⋮ action.", color = Muted, modifier = Modifier.padding(vertical = 18.dp))
+                }
+                LazyColumn(Modifier.weight(1f)) {
+                    itemsIndexed(playlistTracks, key = { _, track -> track.id }) { _, track ->
+                        PlaylistTrackRow(
+                            track = track,
+                            isCurrent = currentTrack?.id == track.id,
+                            onPlay = { playLibraryTrackKeepingQueue(track) },
+                            onRemove = {
+                                val pIndex = playlists.indexOfFirst { it.first == selectedPlaylist }
+                                if (pIndex >= 0) {
+                                    val updated = playlists[pIndex].second.toMutableList()
+                                    updated.remove(track.id)
+                                    playlists[pIndex] = playlists[pIndex].first to updated
+                                    savePlaylists()
+                                }
+                            },
+                            onMove = { direction ->
+                                val pIndex = playlists.indexOfFirst { it.first == selectedPlaylist }
+                                if (pIndex >= 0) {
+                                    val updated = playlists[pIndex].second.toMutableList()
+                                    val from = updated.indexOf(track.id)
+                                    val to = (from + direction).coerceIn(0, updated.lastIndex)
+                                    if (from >= 0 && from != to) {
+                                        val moved = updated.removeAt(from)
+                                        updated.add(to, moved)
+                                        playlists[pIndex] = playlists[pIndex].first to updated
+                                        savePlaylists()
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            } else if (tab == "Album detail" && selectedAlbum != null) {
+                val albumTracks = tracks.filter { albumGroupKey(it) == albumGroupKey(selectedAlbum!!) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedAlbum = null; tab = "Albums" }.padding(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(selectedAlbum!!.album, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${albumTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text("Play", color = Accent, modifier = Modifier.clickable { albumTracks.firstOrNull()?.let { playTrack(it, albumTracks) } }.padding(8.dp))
+                }
+                AlbumArtwork(context, albumTracks.firstOrNull()?.artworkUri, Modifier.fillMaxWidth().height(170.dp), fallbackAudioUri = albumTracks.firstOrNull()?.uri)
+                LazyColumn(Modifier.weight(1f)) {
+                    itemsIndexed(albumTracks, key = { _, track -> track.id }) { _, track ->
+                        TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
+                            onClick = { playLibraryTrackKeepingQueue(track) },
+                            onFavorite = { if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id); saveFavorites() },
+                            onQueue = { enqueue(track) }, onPlaylist = { trackToAdd = track })
+                    }
+                }
+            } else if (tab == "Artist detail" && selectedArtistName != null) {
+                val artistTracks = tracks.filter { track -> artistNames(track).any { artistNameKey(it) == artistNameKey(selectedArtistName!!) } }
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedArtistName = null; tab = "Artists" }.padding(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(selectedArtistName!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${artistTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text("Play", color = Accent, modifier = Modifier.clickable { artistTracks.firstOrNull()?.let { playTrack(it, artistTracks) } }.padding(8.dp))
+                }
+                LazyColumn(Modifier.weight(1f)) {
+                    itemsIndexed(artistTracks, key = { _, track -> track.id }) { _, track ->
+                        TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
+                            onClick = { playLibraryTrackKeepingQueue(track) },
+                            onFavorite = { if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id); saveFavorites() },
+                            onQueue = { enqueue(track) }, onPlaylist = { trackToAdd = track })
+                    }
+                }
+            } else if (tab == "Albums") {
+                AlbumLibraryScreen(
+                    context = context,
+                    tracks = tracks,
+                    modifier = Modifier.weight(1f),
+                    onAlbumSelected = { selectedAlbum = it; tab = "Album detail" },
+                    onPlayAlbum = { albumTracks -> albumTracks.firstOrNull()?.let { playTrack(it, albumTracks) } }
+                )
+            } else if (tab == "Artists") {
+                ArtistLibraryScreen(
+                    tracks = tracks,
+                    modifier = Modifier.weight(1f),
+                    onArtistSelected = { artistName, _ -> selectedArtistName = artistName; tab = "Artist detail" },
+                    onPlayArtist = { artistTracks -> artistTracks.firstOrNull()?.let { playTrack(it, artistTracks) } }
+                )
+            } else {
+                Row(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (tab == "Favorites") "Liked songs" else "Your library",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f))
+                    Text("${visibleTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
+                }
+                if (visibleTracks.isEmpty()) {
+                    Text(if (tracks.isEmpty()) "No audio files found on this device." else "No matching songs.", color = Muted, modifier = Modifier.padding(top = 28.dp))
+                }
+                LazyColumn(Modifier.weight(1f)) {
+                    itemsIndexed(visibleTracks, key = { _, track -> track.id }) { _, track ->
+                        TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
+                            onClick = { playLibraryTrackKeepingQueue(track) },
+                            onFavorite = {
+                                if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id)
+                                saveFavorites()
+                            },
+                            onQueue = { enqueue(track) },
+                            onPlaylist = { trackToAdd = track })
+                    }
+                }
+            }
+
+            currentTrack?.let { track ->
+                MiniPlayer(context, track, playing, position, duration,
+                    onQueue = { showNowPlaying = true; showQueue = true },
+                    onToggle = { if (player.isPlaying) player.pause() else player.play() },
+                    onNext = { player.seekToNextMediaItem() },
+                    onPrevious = { player.seekToPreviousMediaItem() },
+                    onSeek = { player.seekTo(it) }, onOpen = { showNowPlaying = true })
+            }
+            NavigationBar(
+                containerColor = Ink,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 0.dp,
+                modifier = Modifier.padding(top = 3.dp)
+            ) {
+                val destinations = listOf(
+                    Triple("Songs", "⌂", "Home"),
+                    Triple("Albums", "▦", "Albums"),
+                    Triple("Artists", "♬", "Artists"),
+                    Triple("Favorites", "♥", "Liked"),
+                    Triple("Playlists", "☷", "Playlists")
+                )
+                destinations.forEach { (destination, symbol, label) ->
+                    val selected = tab == destination ||
+                        (destination == "Playlists" && tab == "Playlist detail") ||
+                        (destination == "Albums" && tab == "Album detail") ||
+                        (destination == "Artists" && tab == "Artist detail")
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            tab = destination
+                            if (destination != "Playlists") selectedPlaylist = null
+                            if (destination != "Albums") selectedAlbum = null
+                            if (destination != "Artists") selectedArtistName = null
+                        },
+                        icon = { Text(symbol, style = MaterialTheme.typography.titleLarge) },
+                        label = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Accent,
+                            selectedTextColor = Accent,
+                            indicatorColor = Ink,
+                            unselectedIconColor = Muted,
+                            unselectedTextColor = Muted
+                        )
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 88.dp)
+                    .pointerInput(snackbarHostState.currentSnackbarData) {
+                        var totalX = 0f
+                        var totalY = 0f
+                        detectDragGestures(
+                            onDragStart = { totalX = 0f; totalY = 0f },
+                            onDrag = { change, dragAmount ->
+                                totalX += dragAmount.x
+                                totalY += dragAmount.y
+                                change.consume()
+                            },
+                            onDragEnd = {
+                                if (hypot(totalX.toDouble(), totalY.toDouble()) >= 48.dp.toPx().toDouble()) {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                }
+                                totalX = 0f
+                                totalY = 0f
+                            },
+                            onDragCancel = { totalX = 0f; totalY = 0f }
+                        )
+                    }
+            )
+
+            if (scrimAlpha > 0.01f) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = scrimAlpha))
+                )
+            }
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showNowPlaying && currentTrack != null,
+                enter = androidx.compose.animation.fadeIn(
+                    animationSpec = androidx.compose.animation.core.tween(260)
+                ) + androidx.compose.animation.slideInVertically(
+                    initialOffsetY = { fullHeight -> fullHeight },
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = 320,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing
+                    )
+                ) + androidx.compose.animation.scaleIn(
+                    initialScale = 0.88f,
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f),
+                    animationSpec = androidx.compose.animation.core.tween(320)
+                ),
+                // The swipe gesture already moves the player down. A second
+                // slide/scale exit here made the page appear to close twice.
+                // Fade only; the gesture owns the downward movement.
+                exit = androidx.compose.animation.fadeOut(
+                    animationSpec = androidx.compose.animation.core.tween(180)
+                ),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Surface(Modifier.fillMaxSize(), color = Ink) {
+                    NowPlayingScreen(
+                        context = context,
+                        track = currentTrack!!,
+                        playing = playing,
+                        position = position,
+                        duration = duration,
+                        shuffleEnabled = shuffleEnabled,
+                        repeatMode = repeatMode,
+                        queueTracks = upcomingQueue,
+                        queueKeys = upcomingQueueKeys,
+                        queueVisible = showQueue,
+                        onBack = { showNowPlaying = false; showQueue = false },
+                        onToggle = { if (player.isPlaying) player.pause() else player.play() },
+                        onNext = { player.seekToNextMediaItem() },
+                        onPrevious = { player.seekToPreviousMediaItem() },
+                        onSeek = { player.seekTo(it) },
+                        onShuffle = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
+                        onRepeat = { player.repeatMode = when (player.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF } },
+                        isFavorite = currentTrack!!.id in favorites,
+                        onFavorite = { if (currentTrack!!.id in favorites) favorites.remove(currentTrack!!.id) else favorites.add(currentTrack!!.id); saveFavorites() },
+                        onQueue = { showQueue = !showQueue },
+                        onPlayQueued = { itemKey ->
+                            val liveIndex = queueKeys.indexOf(itemKey)
+                            if (liveIndex >= 0 && liveIndex < player.mediaItemCount) {
+                                player.seekToDefaultPosition(liveIndex)
+                                player.play()
+                            }
+                        },
+                        onRemoveQueued = { itemKey ->
+                            val liveIndex = queueKeys.indexOf(itemKey)
+                            if (liveIndex >= 0 && liveIndex != player.currentMediaItemIndex) removeQueueItem(liveIndex)
+                        },
+                        onMoveQueued = { itemKey, direction ->
+                            val liveIndex = queueKeys.indexOf(itemKey)
+                            if (liveIndex >= 0) {
+                                // Do not use the composition's possibly stale order here: after
+                                // each move, ask the player for its current next-item traversal.
+                                val liveUpcoming = calculateUpcomingIndices()
+                                val visiblePosition = liveUpcoming.indexOf(liveIndex)
+                                val destination = liveUpcoming.getOrNull(visiblePosition + direction)
+                                if (destination != null) moveQueueItem(liveIndex, destination)
+                            }
+                        },
+                        sourceTitle = selectedPlaylist ?: "Your library",
+                        onClearQueue = {
+                            val currentIndex = player.currentMediaItemIndex
+                            if (currentIndex in queue.indices) {
+                                val activeTrack = queue[currentIndex]
+                                val activeKey = queueKeys.getOrNull(currentIndex) ?: nextQueueKey++
+                                // Remove items before the active one first (shifting it to index 0),
+                                // then remove everything after it. This works with shuffled order too.
+                                if (currentIndex > 0) player.removeMediaItems(0, currentIndex)
+                                if (player.mediaItemCount > 1) player.removeMediaItems(1, player.mediaItemCount)
+                                queue.clear()
+                                queue.add(activeTrack)
+                                queueKeys.clear()
+                                queueKeys.add(activeKey)
+                                currentTrack = activeTrack
+                            } else {
+                                player.clearMediaItems()
+                                queue.clear()
+                                queueKeys.clear()
+                                currentTrack = null
+                            }
+                            saveQueue()
+                        }
                     )
                 }
             }
         }
     }
-}
 
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
+    if (trackToAdd != null) {
+        AlertDialog(
+            onDismissRequest = { trackToAdd = null },
+            title = { Text("Add to playlist") },
+            text = {
+                if (playlists.isEmpty()) Text("Create a playlist first.")
+                else Column {
+                    playlists.forEach { playlist ->
+                        Text(playlist.first, color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                val chosen = trackToAdd!!
+                                if (chosen.id !in playlist.second) {
+                                    val pIndex = playlists.indexOfFirst { it.first == playlist.first }
+                                    if (pIndex >= 0) playlists[pIndex] = playlist.first to (playlist.second + chosen.id).toMutableList()
+                                }
+                                savePlaylists()
+                                trackToAdd = null
+                            }.padding(vertical = 12.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { trackToAdd = null; if (playlists.isEmpty()) createPlaylist = true }) { Text(if (playlists.isEmpty()) "Create playlist" else "Cancel") } }
+        )
+    }
 
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    AryaMusicTheme {
-        Greeting("Android")
+    if (renameTarget != null) {
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Rename playlist") },
+            text = { OutlinedTextField(value = renameText, onValueChange = { renameText = it }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val index = playlists.indexOfFirst { it.first == renameTarget }
+                    val name = renameText.trim()
+                    if (index >= 0 && name.isNotEmpty() && playlists.none { it.first.equals(name, true) && it.first != renameTarget }) {
+                        playlists[index] = name to playlists[index].second
+                        if (selectedPlaylist == renameTarget) selectedPlaylist = name
+                        savePlaylists()
+                    }
+                    renameTarget = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (deleteTarget != null) {
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete playlist?") },
+            text = { Text("This deletes the playlist only. Your music files remain untouched.") },
+            confirmButton = {
+                TextButton(onClick = { playlists.removeAll { it.first == deleteTarget }; if (selectedPlaylist == deleteTarget) { selectedPlaylist = null; tab = "Playlists" }; savePlaylists(); deleteTarget = null }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (createPlaylist) {
+        AlertDialog(
+            onDismissRequest = { createPlaylist = false },
+            title = { Text("Create playlist") },
+            text = { OutlinedTextField(value = playlistName, onValueChange = { playlistName = it }, label = { Text("Playlist name") }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val name = playlistName.trim()
+                    if (name.isNotEmpty() && playlists.none { it.first.equals(name, true) }) {
+                        playlists.add(name to mutableListOf())
+                        savePlaylists()
+                    }
+                    playlistName = ""
+                    createPlaylist = false
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { createPlaylist = false }) { Text("Cancel") } }
+        )
     }
 }
