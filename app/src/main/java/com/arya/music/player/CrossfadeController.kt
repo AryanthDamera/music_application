@@ -3,6 +3,7 @@ package com.arya.music.player
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -34,6 +35,7 @@ class CrossfadeController(
 
     private val handler = Handler(Looper.getMainLooper())
     private val handoffSafetyMs = 250L
+    private val handoffBlendDurationMs = 220L
 
     private var sourceIndex = C.INDEX_UNSET
     private var targetIndex = C.INDEX_UNSET
@@ -42,7 +44,18 @@ class CrossfadeController(
     private var fadeDurationMs = 0L
     private var isPreparing = false
     private var isFading = false
+    private var isHandoff = false
+    private var handoffBlendStarted = false
+    private var handoffBlendStartMs = 0L
     private var released = false
+
+    private val handoffListener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (isHandoff && playbackState == Player.STATE_READY) {
+                startHandoffBlend()
+            }
+        }
+    }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -53,10 +66,16 @@ class CrossfadeController(
     }
 
     init {
+        primary.addListener(handoffListener)
         handler.post(tick)
     }
 
     private fun update() {
+        if (isHandoff) {
+            updateHandoffBlend()
+            return
+        }
+
         val enabled = preferences.getBoolean("crossfade_enabled", false)
         val configuredDuration = preferences
             .getInt("crossfade_duration_seconds", 5)
@@ -178,28 +197,71 @@ class CrossfadeController(
         val nextIndex = targetIndex
         val nextPosition = secondary.currentPosition.coerceAtLeast(0L)
 
-        // Stop the session player before changing its timeline position. This
-        // prevents it from reaching the old item's end and auto-advancing while
-        // the handoff is being applied.
+        // Keep the already-playing secondary stream audible while the session
+        // player seeks and becomes ready. Stopping it here creates the brief
+        // silence ("blink") heard at the track boundary.
         primary.pause()
         primary.volume = 0f
-
-        secondary.volume = 0f
-        secondary.pause()
-
         isFading = false
         isPreparing = false
-        primary.seekTo(nextIndex, nextPosition)
-        primary.volume = 1f
-        primary.play()
+        isHandoff = true
+        handoffBlendStarted = false
+        handoffBlendStartMs = 0L
 
+        primary.seekTo(nextIndex, nextPosition)
+        if (primary.playbackState == Player.STATE_READY) {
+            startHandoffBlend()
+        }
+    }
+
+    private fun startHandoffBlend() {
+        if (!isHandoff || handoffBlendStarted ||
+            primary.playbackState != Player.STATE_READY
+        ) return
+
+        handoffBlendStarted = true
+        handoffBlendStartMs = SystemClock.elapsedRealtime()
+        primary.volume = 0f
+        primary.play()
+    }
+
+    private fun updateHandoffBlend() {
+        if (!handoffBlendStarted) return
+
+        if (primary.playbackState != Player.STATE_READY) {
+            if (primary.isPlaying) primary.pause()
+            return
+        }
+        if (!primary.isPlaying) primary.play()
+
+        val elapsed = (SystemClock.elapsedRealtime() - handoffBlendStartMs).coerceAtLeast(0L)
+        val progress = (elapsed.toFloat() / handoffBlendDurationMs).coerceIn(0f, 1f)
+
+        // Cross-transfer volume instead of cutting the temporary player off
+        // before the session player has actually taken over.
+        primary.volume = sin(progress * PI / 2.0).toFloat()
+        secondary.volume = cos(progress * PI / 2.0).toFloat()
+
+        if (progress >= 1f) completeHandoff()
+    }
+
+    private fun completeHandoff() {
+        secondary.volume = 0f
+        secondary.pause()
         secondary.clearMediaItems()
+        primary.volume = 1f
+        isHandoff = false
+        handoffBlendStarted = false
+        handoffBlendStartMs = 0L
         resetIndices()
     }
 
     private fun cancelFade() {
         isPreparing = false
         isFading = false
+        isHandoff = false
+        handoffBlendStarted = false
+        handoffBlendStartMs = 0L
         secondary.volume = 0f
         secondary.pause()
         secondary.clearMediaItems()
@@ -228,6 +290,7 @@ class CrossfadeController(
         if (released) return
         released = true
         handler.removeCallbacks(tick)
+        primary.removeListener(handoffListener)
         secondary.release()
         primary.volume = 1f
     }
