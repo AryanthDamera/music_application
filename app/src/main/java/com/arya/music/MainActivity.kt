@@ -1088,7 +1088,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             confirmButton = {
                 TextButton(onClick = {
                     playlists.removeAll { it.first in selectedPlaylistNames }
-                    if (selectedPlaylist in selectedPlaylistNames) {
+                    if (selectedPlaylist != null && selectedPlaylist in selectedPlaylistNames) {
                         selectedPlaylist = null
                         tab = "Playlists"
                     }
