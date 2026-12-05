@@ -13,9 +13,10 @@ import kotlin.math.PI
 /**
  * Mixes the current and next local track using a second ExoPlayer.
  *
- * The session player remains the primary player. At the end of the fade it is
- * advanced to the secondary player's exact position, keeping MediaSession and
- * MediaController commands attached to the same player instance.
+ * The temporary player starts the next item while the session player is still
+ * playing the current item. The handoff is deliberately completed slightly
+ * before the current item ends so the session player's automatic transition
+ * cannot race the crossfade controller and restart the next item at position 0.
  */
 class CrossfadeController(
     context: Context,
@@ -23,13 +24,16 @@ class CrossfadeController(
 ) {
     private val preferences = context.applicationContext
         .getSharedPreferences("arya_music", Context.MODE_PRIVATE)
+
     private val secondary = ExoPlayer.Builder(context.applicationContext).build().apply {
         setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, false)
         volume = 0f
         repeatMode = Player.REPEAT_MODE_OFF
         shuffleModeEnabled = false
     }
+
     private val handler = Handler(Looper.getMainLooper())
+    private val handoffSafetyMs = 250L
 
     private var sourceIndex = C.INDEX_UNSET
     private var targetIndex = C.INDEX_UNSET
@@ -69,40 +73,47 @@ class CrossfadeController(
         }
 
         if (isPreparing) {
-            if (!isTargetStillNext() ||
-                primary.currentPosition >= primary.duration.coerceAtLeast(0L)
-            ) {
+            if (!isTargetStillNext() || primary.playbackState != Player.STATE_READY) {
                 cancelFade()
                 return
             }
+
             val remaining = primary.duration - primary.currentPosition
-            if (secondary.playbackState == Player.STATE_READY && remaining <= configuredDuration) {
+            if (remaining <= handoffSafetyMs) {
+                // Too late to guarantee a clean overlap. Let the normal player
+                // transition happen rather than risk restarting the next item.
+                cancelFade()
+                return
+            }
+
+            if (secondary.playbackState == Player.STATE_READY &&
+                remaining <= configuredDuration
+            ) {
                 beginFade(configuredDuration)
             }
             return
         }
 
         if (!primary.isPlaying || primary.playbackState != Player.STATE_READY) return
+
         val currentIndex = primary.currentMediaItemIndex
         val nextIndex = primary.nextMediaItemIndex
         val trackDuration = primary.duration
+
         if (currentIndex == C.INDEX_UNSET || nextIndex == C.INDEX_UNSET ||
             nextIndex == currentIndex || trackDuration <= 0L
         ) return
 
         val remaining = trackDuration - primary.currentPosition
-        // Prepare a little early so local-file decoding can finish before
-        // the requested fade window begins. The actual fade still uses the
-        // duration selected in Settings whenever enough time remains.
-        if (remaining <= configuredDuration + 3_000L && remaining > configuredDuration) {
-            prepareNext(currentIndex, nextIndex)
-        } else if (remaining <= configuredDuration && remaining > 250L) {
+        // Prepare early so local-file decoding is ready before the fade window.
+        if (remaining <= configuredDuration + 3_000L && remaining > handoffSafetyMs) {
             prepareNext(currentIndex, nextIndex)
         }
     }
 
     private fun prepareNext(currentIndex: Int, nextIndex: Int) {
         if (nextIndex !in 0 until primary.mediaItemCount) return
+
         sourceIndex = currentIndex
         targetIndex = nextIndex
         targetMediaId = primary.getMediaItemAt(nextIndex).mediaId
@@ -119,8 +130,11 @@ class CrossfadeController(
         }
 
         val remaining = (primary.duration - primary.currentPosition).coerceAtLeast(0L)
-        fadeDurationMs = minOf(configuredDuration, remaining)
-        if (fadeDurationMs <= 0L) {
+        // Finish the overlap before the primary reaches its natural end. This
+        // safety margin prevents ExoPlayer's automatic transition from racing
+        // the explicit seek/handoff below.
+        fadeDurationMs = minOf(configuredDuration, remaining - handoffSafetyMs)
+        if (fadeDurationMs <= 0L || secondary.playbackState != Player.STATE_READY) {
             cancelFade()
             return
         }
@@ -138,14 +152,16 @@ class CrossfadeController(
             return
         }
 
+        // Keep both players in step through buffering and user pause/resume.
         if (!primary.isPlaying) {
-            secondary.pause()
+            if (secondary.isPlaying) secondary.pause()
             return
         }
         if (!secondary.isPlaying) secondary.play()
 
         val elapsed = (primary.currentPosition - fadeStartPosition).coerceAtLeast(0L)
         val progress = (elapsed.toFloat() / fadeDurationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+
         // Equal-power curves avoid a perceived loudness dip in the middle.
         primary.volume = cos(progress * PI / 2.0).toFloat()
         secondary.volume = sin(progress * PI / 2.0).toFloat()
@@ -154,19 +170,29 @@ class CrossfadeController(
     }
 
     private fun finishFade() {
-        val nextPosition = secondary.currentPosition.coerceAtLeast(0L)
-        val nextIndex = targetIndex
+        if (!isFading || !isTargetStillNext()) {
+            cancelFade()
+            return
+        }
 
-        // Mute the temporary player before handing its playback position back
-        // to the session player, avoiding two copies of the same track playing.
+        val nextIndex = targetIndex
+        val nextPosition = secondary.currentPosition.coerceAtLeast(0L)
+
+        // Stop the session player before changing its timeline position. This
+        // prevents it from reaching the old item's end and auto-advancing while
+        // the handoff is being applied.
+        primary.pause()
+        primary.volume = 0f
+
         secondary.volume = 0f
         secondary.pause()
+
         isFading = false
         isPreparing = false
-        primary.volume = 0f
         primary.seekTo(nextIndex, nextPosition)
-        primary.play()
         primary.volume = 1f
+        primary.play()
+
         secondary.clearMediaItems()
         resetIndices()
     }
@@ -186,6 +212,7 @@ class CrossfadeController(
             primary.nextMediaItemIndex != targetIndex ||
             targetIndex !in 0 until primary.mediaItemCount
         ) return false
+
         return primary.getMediaItemAt(targetIndex).mediaId == targetMediaId
     }
 
