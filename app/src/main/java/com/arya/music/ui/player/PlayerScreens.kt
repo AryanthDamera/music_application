@@ -156,7 +156,8 @@ fun MiniPlayer(
             position = position,
             duration = duration,
             onSeek = onSeek,
-            modifier = Modifier.fillMaxWidth().height(11.dp)
+            modifier = Modifier.fillMaxWidth().height(11.dp),
+            isPlaying = playing
         )
         Row(
             Modifier.fillMaxWidth().padding(top = 0.dp),
@@ -312,7 +313,7 @@ fun NowPlayingScreen(
 
             Spacer(Modifier.height(18.dp))
             SmoothSeekBar(position = position, duration = duration, onSeek = onSeek,
-                modifier = Modifier.fillMaxWidth().height(18.dp))
+                modifier = Modifier.fillMaxWidth().height(18.dp), isPlaying = playing)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(formatTime(position), color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.82f),
                     style = MaterialTheme.typography.labelSmall)
