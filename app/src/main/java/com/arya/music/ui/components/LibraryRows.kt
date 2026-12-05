@@ -320,7 +320,7 @@ fun TrackRow(
                     )
                 }
             }
-            Text("⋮", color = Muted, modifier = Modifier.size(34.dp).clickable { onPlaylist() }, style = MaterialTheme.typography.titleMedium)
+            Text("⋮", color = Muted, modifier = Modifier.size(38.dp).offset(x = 4.dp).clickable { onPlaylist() }, style = MaterialTheme.typography.titleSmall)
         }
         HorizontalDivider(color = Panel)
     }
