@@ -57,7 +57,7 @@ fun FavoriteHeart(
             cubicTo(21f, 14.1f, 13.2f, 20.1f, 12f, 21f)
             close()
         }
-        val factor = (size.minDimension / 24f) * 0.75f * scale.value
+        val factor = (size.minDimension / 24f) * 0.60f * scale.value
         val left = (size.width - 24f * factor) / 2f
         val top = (size.height - 24f * factor) / 2f
         withTransform({
