@@ -327,6 +327,40 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         showQueue = false
     }
 
+    // Selecting an individual library song starts it immediately but keeps the
+    // existing queue. If it is already queued, jump to that entry; otherwise
+    // insert it directly after the current song so the existing upcoming tracks
+    // remain in their original order.
+    fun playLibraryTrackKeepingQueue(track: Track) {
+        if (player.mediaItemCount == 0 || queue.isEmpty()) {
+            playTrack(track, listOf(track))
+            return
+        }
+
+        val currentIndex = player.currentMediaItemIndex
+        if (currentIndex !in queue.indices) {
+            playTrack(track, listOf(track))
+            return
+        }
+
+        val queuedIndex = queue.indexOfFirst { it.id == track.id }
+        val targetIndex = if (queuedIndex >= 0) {
+            queuedIndex
+        } else {
+            val insertAt = (currentIndex + 1).coerceAtMost(queue.size)
+            queue.add(insertAt, track)
+            queueKeys.add(insertAt, nextQueueKey++)
+            player.addMediaItem(insertAt, mediaItemFor(track))
+            insertAt
+        }
+
+        player.seekTo(targetIndex, 0L)
+        player.play()
+        currentTrack = track
+        saveQueue()
+        showQueue = false
+    }
+
     // Library additions go to the end of the queue, like a conventional "Add to queue" action.
     fun enqueue(track: Track) {
         if (player.mediaItemCount == 0) {
@@ -621,7 +655,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(visibleTracks, key = { _, track -> track.id }) { _, track ->
                         TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
-                            onClick = { playTrack(track, listOf(track)) },
+                            onClick = { playLibraryTrackKeepingQueue(track) },
                             onFavorite = {
                                 if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id)
                                 saveFavorites()
