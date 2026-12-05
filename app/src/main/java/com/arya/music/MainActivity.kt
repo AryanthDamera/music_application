@@ -630,6 +630,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                             isCurrent = currentTrack?.id == track.id,
                             isEditing = isEditingPlaylist,
                             onPlay = { playLibraryTrackKeepingQueue(track) },
+                            onQueue = { enqueue(track) },
                             onRemove = {
                                 val pIndex = playlists.indexOfFirst { it.first == selectedPlaylist }
                                 if (pIndex >= 0) {
