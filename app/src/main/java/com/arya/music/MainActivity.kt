@@ -179,6 +179,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     var nextQueueKey by remember { mutableLongStateOf(1L) }
     val favorites = remember { mutableStateListOf<Long>() }
     val playlists = remember { mutableStateListOf<Pair<String, MutableList<Long>>>() }
+    val customTrackOrders = remember { mutableStateMapOf<String, List<Long>>() }
     var currentTrack by remember { mutableStateOf<Track?>(null) }
     var playing by remember { mutableStateOf(player.isPlaying) }
     var position by remember { mutableLongStateOf(0L) }
@@ -200,6 +201,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var selectedPlaylist by remember { mutableStateOf<String?>(null) }
     var isEditingPlaylist by remember { mutableStateOf(false) }
+    var isEditingCollection by remember { mutableStateOf(false) }
     var selectedAlbum by remember { mutableStateOf<Track?>(null) }
     var selectedArtistName by remember { mutableStateOf<String?>(null) }
 
@@ -220,10 +222,12 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             }
             tab == "Artist detail" -> {
                 selectedArtistName = null
+                isEditingCollection = false
                 tab = "Artists"
             }
             tab == "Album detail" -> {
                 selectedAlbum = null
+                isEditingCollection = false
                 tab = "Albums"
             }
             tab == "Playlist detail" -> {
@@ -244,6 +248,8 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             favorites.addAll(libraryPreferences.loadFavorites())
             playlists.clear()
             playlists.addAll(libraryPreferences.loadPlaylists())
+            customTrackOrders.clear()
+            customTrackOrders.putAll(libraryPreferences.loadCustomTrackOrders())
 
             // Restore the last saved queue. On a fresh install this list is empty.
             val savedQueueIds = libraryPreferences.loadQueueIds()
@@ -651,39 +657,91 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                     }
                 }
             } else if (tab == "Album detail" && selectedAlbum != null) {
-                val albumTracks = tracks.filter { albumGroupKey(it) == albumGroupKey(selectedAlbum!!) }
+                val orderKey = "album:${albumGroupKey(selectedAlbum!!)}"
+                val sourceTracks = tracks.filter { albumGroupKey(it) == albumGroupKey(selectedAlbum!!) }
+                val savedOrder = customTrackOrders[orderKey].orEmpty()
+                val albumTracks = sourceTracks.sortedBy { track -> savedOrder.indexOf(track.id).let { if (it < 0) Int.MAX_VALUE else it } }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedAlbum = null; tab = "Albums" }.padding(8.dp))
+                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedAlbum = null; isEditingCollection = false; tab = "Albums" }.padding(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(selectedAlbum!!.album, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${albumTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
                     PlayActionButton { albumTracks.firstOrNull()?.let { playTrack(it, albumTracks) } }
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isEditingCollection) "Done" else "Edit", color = Accent,
+                        modifier = Modifier.background(Panel, RoundedCornerShape(50.dp))
+                            .clickable { isEditingCollection = !isEditingCollection }
+                            .padding(horizontal = 13.dp, vertical = 9.dp))
                 }
+                Text(if (isEditingCollection) "Hold and drag tracks to set your order" else "Tap Edit to manually reorder tracks",
+                    color = Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 6.dp))
                 LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(albumTracks, key = { _, track -> track.id }) { _, track ->
-                        TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
-                            onClick = { playLibraryTrackKeepingQueue(track) },
-                            onFavorite = { if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id); saveFavorites() },
-                            onQueue = { enqueue(track) }, onPlaylist = { trackToAdd = track })
+                        if (isEditingCollection) {
+                            PlaylistTrackRow(track, currentTrack?.id == track.id, true,
+                                onPlay = { playLibraryTrackKeepingQueue(track) },
+                                onRemove = {}, onMove = { direction ->
+                                    val updated = albumTracks.toMutableList()
+                                    val from = updated.indexOfFirst { it.id == track.id }
+                                    val to = (from + direction).coerceIn(0, updated.lastIndex)
+                                    if (from >= 0 && from != to) {
+                                        val moved = updated.removeAt(from)
+                                        updated.add(to, moved)
+                                        customTrackOrders[orderKey] = updated.map { it.id }
+                                        libraryPreferences.saveCustomTrackOrders(customTrackOrders.toMap())
+                                    }
+                                }, allowRemove = false)
+                        } else {
+                            TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
+                                onClick = { playLibraryTrackKeepingQueue(track) },
+                                onFavorite = { if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id); saveFavorites() },
+                                onQueue = { enqueue(track) }, onPlaylist = { trackToAdd = track })
+                        }
                     }
                 }
             } else if (tab == "Artist detail" && selectedArtistName != null) {
-                val artistTracks = tracks.filter { track -> artistNames(track).any { artistNameKey(it) == artistNameKey(selectedArtistName!!) } }
+                val orderKey = "artist:${artistNameKey(selectedArtistName!!)}"
+                val sourceTracks = tracks.filter { track -> artistNames(track).any { artistNameKey(it) == artistNameKey(selectedArtistName!!) } }
+                val savedOrder = customTrackOrders[orderKey].orEmpty()
+                val artistTracks = sourceTracks.sortedBy { track -> savedOrder.indexOf(track.id).let { if (it < 0) Int.MAX_VALUE else it } }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedArtistName = null; tab = "Artists" }.padding(8.dp))
+                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedArtistName = null; isEditingCollection = false; tab = "Artists" }.padding(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(selectedArtistName!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${artistTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
                     PlayActionButton { artistTracks.firstOrNull()?.let { playTrack(it, artistTracks) } }
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isEditingCollection) "Done" else "Edit", color = Accent,
+                        modifier = Modifier.background(Panel, RoundedCornerShape(50.dp))
+                            .clickable { isEditingCollection = !isEditingCollection }
+                            .padding(horizontal = 13.dp, vertical = 9.dp))
                 }
+                Text(if (isEditingCollection) "Hold and drag tracks to set your order" else "Tap Edit to manually reorder tracks",
+                    color = Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 6.dp))
                 LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(artistTracks, key = { _, track -> track.id }) { _, track ->
-                        TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
-                            onClick = { playLibraryTrackKeepingQueue(track) },
-                            onFavorite = { if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id); saveFavorites() },
-                            onQueue = { enqueue(track) }, onPlaylist = { trackToAdd = track })
+                        if (isEditingCollection) {
+                            PlaylistTrackRow(track, currentTrack?.id == track.id, true,
+                                onPlay = { playLibraryTrackKeepingQueue(track) },
+                                onRemove = {}, onMove = { direction ->
+                                    val updated = artistTracks.toMutableList()
+                                    val from = updated.indexOfFirst { it.id == track.id }
+                                    val to = (from + direction).coerceIn(0, updated.lastIndex)
+                                    if (from >= 0 && from != to) {
+                                        val moved = updated.removeAt(from)
+                                        updated.add(to, moved)
+                                        customTrackOrders[orderKey] = updated.map { it.id }
+                                        libraryPreferences.saveCustomTrackOrders(customTrackOrders.toMap())
+                                    }
+                                }, allowRemove = false)
+                        } else {
+                            TrackRow(track, currentTrack?.id == track.id, track.id in favorites,
+                                onClick = { playLibraryTrackKeepingQueue(track) },
+                                onFavorite = { if (track.id in favorites) favorites.remove(track.id) else favorites.add(track.id); saveFavorites() },
+                                onQueue = { enqueue(track) }, onPlaylist = { trackToAdd = track })
+                        }
                     }
                 }
             } else if (tab == "Albums") {
