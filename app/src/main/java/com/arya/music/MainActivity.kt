@@ -55,6 +55,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
 import kotlin.math.hypot
+import kotlin.time.Duration.Companion.seconds
 
 
 
@@ -242,7 +243,9 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             queue.clear()
             queue.addAll(restoredQueue)
             queueKeys.clear()
-            restoredQueue.forEach { queueKeys.add(nextQueueKey++) }
+            repeat(restoredQueue.size) {
+                queueKeys.add(nextQueueKey++)
+            }
 
             if (player.mediaItemCount == 0 && restoredQueue.isNotEmpty()) {
                 val restoreIndex = libraryPreferences.loadQueueIndex().coerceIn(0, restoredQueue.lastIndex)
@@ -305,7 +308,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             if (player.isPlaying && player.mediaItemCount > 0) {
                 libraryPreferences.saveQueuePosition(player.currentMediaItemIndex, player.currentPosition)
             }
-            delay(2_000)
+            delay(2.seconds)
         }
     }
 
