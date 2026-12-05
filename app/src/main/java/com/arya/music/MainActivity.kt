@@ -301,7 +301,12 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+                if (!isPlaying && player.mediaItemCount > 0) {
+                    libraryPreferences.saveQueuePosition(player.currentMediaItemIndex, player.currentPosition)
+                }
+            }
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                 shuffleEnabled = shuffleModeEnabled
                 libraryPreferences.savePlaybackModes(shuffleModeEnabled, player.repeatMode)
@@ -324,7 +329,9 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
         while (true) {
             position = player.currentPosition.coerceAtLeast(0L)
             duration = player.duration.coerceAtLeast(0L)
-            if (player.mediaItemCount > 0) {
+            // Persist progress while playback advances. The pause listener above
+            // saves the final position, so idle playback does not cause periodic disk writes.
+            if (player.isPlaying && player.mediaItemCount > 0) {
                 libraryPreferences.saveQueuePosition(player.currentMediaItemIndex, player.currentPosition)
             }
             delay(2_000)
