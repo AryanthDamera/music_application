@@ -77,6 +77,7 @@ import com.arya.music.ui.components.QueueTrackRow
 fun PlaylistTrackRow(
     track: Track,
     isCurrent: Boolean,
+    isEditing: Boolean,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
     onMove: (Int) -> Unit
@@ -94,18 +95,20 @@ fun PlaylistTrackRow(
     Row(
         Modifier.fillMaxWidth()
             .graphicsLayer { translationY = verticalOffset; translationX = horizontalOffset }
-            .pointerInput(track.id) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { verticalOffset = 0f },
-                    onDrag = { change, amount ->
-                        change.consume()
-                        verticalOffset += amount.y
-                        if (verticalOffset >= dragThreshold) { latestOnMove(1); verticalOffset -= dragThreshold }
-                        else if (verticalOffset <= -dragThreshold) { latestOnMove(-1); verticalOffset += dragThreshold }
-                    },
-                    onDragEnd = { scope.launch { Animatable(verticalOffset).animateTo(0f, spring()) { verticalOffset = value } } },
-                    onDragCancel = { scope.launch { Animatable(verticalOffset).animateTo(0f, spring()) { verticalOffset = value } } }
-                )
+            .pointerInput(track.id, isEditing) {
+                if (isEditing) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { verticalOffset = 0f },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            verticalOffset += amount.y
+                            if (verticalOffset >= dragThreshold) { latestOnMove(1); verticalOffset -= dragThreshold }
+                            else if (verticalOffset <= -dragThreshold) { latestOnMove(-1); verticalOffset += dragThreshold }
+                        },
+                        onDragEnd = { scope.launch { Animatable(verticalOffset).animateTo(0f, spring()) { verticalOffset = value } } },
+                        onDragCancel = { scope.launch { Animatable(verticalOffset).animateTo(0f, spring()) { verticalOffset = value } } }
+                    )
+                }
             }
             .pointerInput(track.id) {
                 detectHorizontalDragGestures(
@@ -127,7 +130,7 @@ fun PlaylistTrackRow(
             .padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("⠿", color = Muted, modifier = Modifier.padding(end = 10.dp))
+        if (isEditing) Text("⠿", color = Accent, modifier = Modifier.padding(end = 10.dp))
         AlbumArtwork(context, track.artworkUri, Modifier.size(44.dp), fallbackAudioUri = track.uri)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f).clickable(onClick = onPlay)) {
