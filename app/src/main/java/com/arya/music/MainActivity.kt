@@ -92,6 +92,22 @@ import kotlin.math.hypot
 
 
 
+@Composable
+private fun PlayActionButton(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50.dp),
+        color = Accent.copy(alpha = 0.14f),
+        contentColor = Accent
+    ) {
+        Text(
+            "▶",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+        )
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private var mediaController: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -183,6 +199,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var selectedPlaylist by remember { mutableStateOf<String?>(null) }
+    var isEditingPlaylist by remember { mutableStateOf(false) }
     var selectedAlbum by remember { mutableStateOf<Track?>(null) }
     var selectedArtistName by remember { mutableStateOf<String?>(null) }
 
@@ -211,6 +228,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
             }
             tab == "Playlist detail" -> {
                 selectedPlaylist = null
+                isEditingPlaylist = false
                 tab = "Playlists"
             }
         }
@@ -573,14 +591,29 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                 val playlistIndex = playlists.indexOfFirst { it.first == selectedPlaylist }
                 val playlistTracks = playlists.getOrNull(playlistIndex)?.second?.mapNotNull { id -> tracks.find { it.id == id } } ?: emptyList()
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedPlaylist = null; tab = "Playlists" }.padding(8.dp))
+                    Text("‹ Back", color = Accent, modifier = Modifier.clickable { selectedPlaylist = null; isEditingPlaylist = false; tab = "Playlists" }.padding(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(selectedPlaylist!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${playlistTracks.size} songs", color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
-                    Text("Play", color = Accent, modifier = Modifier.clickable { playlistTracks.firstOrNull()?.let { playTrack(it, playlistTracks) } }.padding(8.dp))
+                    PlayActionButton { playlistTracks.firstOrNull()?.let { playTrack(it, playlistTracks) } }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (isEditingPlaylist) "Done" else "Edit",
+                        color = Accent,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier
+                            .background(Panel, RoundedCornerShape(50.dp))
+                            .clickable { isEditingPlaylist = !isEditingPlaylist }
+                            .padding(horizontal = 13.dp, vertical = 9.dp)
+                    )
                 }
-                Text("Hold and drag to reorder · swipe left to remove", color = Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 6.dp))
+                Text(
+                    if (isEditingPlaylist) "Hold and drag songs to set your order" else "Tap Edit to manually reorder songs",
+                    color = Muted,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
                 if (playlistTracks.isEmpty()) {
                     Text("This playlist is empty. Add songs from your library using the ⋮ action.", color = Muted, modifier = Modifier.padding(vertical = 18.dp))
                 }
@@ -589,6 +622,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         PlaylistTrackRow(
                             track = track,
                             isCurrent = currentTrack?.id == track.id,
+                            isEditing = isEditingPlaylist,
                             onPlay = { playLibraryTrackKeepingQueue(track) },
                             onRemove = {
                                 val pIndex = playlists.indexOfFirst { it.first == selectedPlaylist }
@@ -624,7 +658,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         Text(selectedAlbum!!.album, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${albumTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
-                    Text("Play", color = Accent, modifier = Modifier.clickable { albumTracks.firstOrNull()?.let { playTrack(it, albumTracks) } }.padding(8.dp))
+                    PlayActionButton { albumTracks.firstOrNull()?.let { playTrack(it, albumTracks) } }
                 }
                 AlbumArtwork(context, albumTracks.firstOrNull()?.artworkUri, Modifier.fillMaxWidth().height(170.dp), fallbackAudioUri = albumTracks.firstOrNull()?.uri)
                 LazyColumn(Modifier.weight(1f)) {
@@ -643,7 +677,7 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                         Text(selectedArtistName!!, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${artistTracks.size} tracks", color = Muted, style = MaterialTheme.typography.labelSmall)
                     }
-                    Text("Play", color = Accent, modifier = Modifier.clickable { artistTracks.firstOrNull()?.let { playTrack(it, artistTracks) } }.padding(8.dp))
+                    PlayActionButton { artistTracks.firstOrNull()?.let { playTrack(it, artistTracks) } }
                 }
                 LazyColumn(Modifier.weight(1f)) {
                     itemsIndexed(artistTracks, key = { _, track -> track.id }) { _, track ->
