@@ -761,7 +761,13 @@ private fun AryaMusicScreen(context: Context, player: Player, hasPermission: Boo
                             if (destination != "Albums") selectedAlbum = null
                             if (destination != "Artists") selectedArtistName = null
                         },
-                        icon = { Text(symbol, style = MaterialTheme.typography.titleLarge) },
+                        icon = {
+                            Text(
+                                symbol,
+                                color = if (selected) Accent else Muted,
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                        },
                         label = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Accent,
