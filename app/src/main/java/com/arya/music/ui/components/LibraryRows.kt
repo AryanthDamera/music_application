@@ -338,13 +338,28 @@ fun SmoothSeekBar(
 ) {
     var sliderPosition by remember { mutableFloatStateOf(position.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
+    var pendingSeek by remember { mutableStateOf<Long?>(null) }
     val maxPosition = duration.coerceAtLeast(1L).toFloat()
 
     // The screen-level player state is intentionally sampled infrequently so it
     // cannot cause the entire library list to recompose. Animate this control locally.
-    LaunchedEffect(position, isDragging, isPlaying) {
-        if (!isDragging && (!isPlaying || abs(position - sliderPosition.toLong()) > 2_500L)) {
+    LaunchedEffect(position, isDragging, isPlaying, pendingSeek) {
+        if (!isDragging) {
+            val target = pendingSeek
+            if (target != null) {
+                if (abs(position - target) <= 1_500L) pendingSeek = null
+            } else if (!isPlaying || abs(position - sliderPosition.toLong()) > 2_500L) {
+                sliderPosition = position.coerceIn(0L, duration.coerceAtLeast(0L)).toFloat()
+            }
+        }
+    }
+
+    LaunchedEffect(pendingSeek) {
+        val target = pendingSeek ?: return@LaunchedEffect
+        delay(1_800L)
+        if (pendingSeek == target) {
             sliderPosition = position.coerceIn(0L, duration.coerceAtLeast(0L)).toFloat()
+            pendingSeek = null
         }
     }
 
@@ -363,6 +378,7 @@ fun SmoothSeekBar(
         },
         onValueChangeFinished = {
             val target = sliderPosition.toLong().coerceIn(0L, duration.coerceAtLeast(0L))
+            pendingSeek = target
             onSeek(target)
             isDragging = false
         },
